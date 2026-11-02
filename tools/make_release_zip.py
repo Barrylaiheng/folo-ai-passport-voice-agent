@@ -68,6 +68,12 @@ with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as dst:
         if setup.is_file():
             dst.write(setup, top + "btrigger/setup-bmachine.cmd")
             print("已写入 btrigger/setup-bmachine.cmd")
+        # B 机 App 路由表(v0.4.4 起多 App 跟随焦点: btrigger 自动加载 exe
+        # 同目录 voice-config.json 的 apps 表, 与 A 机同构)
+        bcfg = repo / "windows" / "voice-config.example.json"
+        if bcfg.is_file():
+            dst.write(bcfg, top + "btrigger/voice-config.json")
+            print("已写入 btrigger/voice-config.json(App 路由表)")
     else:
         print("WARNING: 未找到 btrigger_daemon.exe, 请先构建 B 机助手再打 zip")
 print("OK:", out)

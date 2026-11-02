@@ -18,10 +18,18 @@ DeskFlow 按光标转发, 光标状态/焦点脱节时 Passport 触发失灵。�
 安全:
     - --token 非空时校验 4B 令牌尾(与 A 机 cross_trigger.token 一致), 不匹配丢弃;
     - 来源白名单: --allow IP 锁死; 否则学习首个通过校验的来源, 之后仅收该来源;
-    - 误注入防线: 前台窗口标题/进程须匹配 --app-substr(默认 WorkBuddy)才注入。
+    - 误注入防线: 多 App 路由表(voice-config.json 的 apps, 与 A 机同构)匹配
+      前台才注入; 未命中则确定性找回已配置 App(见下)。
+
+v0.4.4 多 App 跟随焦点(2026-11-02, 根治「光标在 TRAE 按键被拽去 WorkBuddy」):
+    旧版只认 --app-substr 单 App 且未命中就强激活 WorkBuddy —— 光标在 TRAE
+    里按 AI Passport 会被整体拽走。新版与 A 机 hotkey_forwarder 的 apps 表
+    同构: 前台命中谁 → 注入谁的语音键(不动焦点); 未命中 → 找回上次会话
+    App(锚点) 或配置顺序第一个有窗口的; 停录(stop)永远回到开录的那个 App
+    (即使松手前焦点已被别处抢走)。回车事件同样跟随, 附 1.2s 去抖。
 
 用法(B 机, 纯标准库零依赖):
-    python btrigger_daemon.py                          # 默认: WorkBuddy + ctrl+d
+    python btrigger_daemon.py                          # 自动加载同目录 voice-config.json
     python btrigger_daemon.py --token mysecret --allow 192.168.110.127
     python btrigger_daemon.py --dry-run                # 只解析打印, 不注入(自测)
     python btrigger_daemon.py --install-startup        # 写登录自启脚本并退出
@@ -185,13 +193,58 @@ def app_matches(app_substr, title, exe):
     return s in (title or "").lower() or s in (exe or "").lower()
 
 
+def match_app(apps, title, exe):
+    """apps 路由表匹配(与 A 机 hotkey_forwarder 同构): title_contains /
+    exe_contains 任一命中即返回该 App(大小写不敏感, 按配置顺序取首个)。
+
+    入参 apps 的元素就是 voice-config.json apps[] 原始 dict(cdp_port 等
+    B 机用不到的字段原样保留、忽略), 返回值是列表内同一对象 —— 调用方
+    可用 `is` 判"前台命中的就是目标 App"。
+    """
+    t = (title or "").lower()
+    e = (exe or "").lower()
+    for a in apps or []:
+        tc = str(a.get("title_contains") or "").strip().lower()
+        ec = str(a.get("exe_contains") or "").strip().lower()
+        if (tc and tc in t) or (ec and ec in e):
+            return a
+    return None
+
+
 # ------------------------------------------------ Agent 窗口找回/激活 -------
 # v0.4.1(2026-10-28 B 机联调回执 13.3): 直通解决「按键跨机送达」后,
-# 还剩「前台不是 Agent / Agent 窗口在后台」导致注入落空。与 A 机
-# _recover_agent 同语义: 注入前把 Agent 窗口找回并激活, 兜死焦点问题。
+# 还剩「前台不是 Agent / Agent 窗口在后台」导致注入落空。
+# v0.4.4(2026-11-02): 升级为多 App 版 —— 按 App 路由表(dict)找窗口/激活,
+# 找回目标 = 上次会话 App(锚点) > 配置顺序第一个有窗口的。
 
-def find_agent_window(app_substr):
-    """枚举顶层可见窗口, 返回第一个标题含 app_substr 的 hwnd(找不到 0)。"""
+def _hwnd_exe_name(hwnd):
+    """窗口所属进程 exe 文件名(exe_contains 匹配用; 失败返回 "")。"""
+    try:
+        pid = ctypes.c_ulong()
+        ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        k32 = ctypes.windll.kernel32
+        h = k32.OpenProcess(0x1000, False, pid.value)   # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return ""
+        try:
+            buf = ctypes.create_unicode_buffer(512)
+            size = ctypes.c_ulong(512)
+            if k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)):
+                return os.path.basename(buf.value)
+        finally:
+            k32.CloseHandle(h)
+    except Exception:
+        pass
+    return ""
+
+
+def find_app_window(app):
+    """枚举顶层可见窗口, 返回第一个命中该 App(title_contains / exe_contains
+    任一)的 hwnd(找不到 0)。"""
+    tc = str(app.get("title_contains") or "").strip().lower()
+    ec = str(app.get("exe_contains") or "").strip().lower()
+    if not tc and not ec:
+        return 0
     user32 = ctypes.windll.user32
     found = []
 
@@ -202,7 +255,10 @@ def find_agent_window(app_substr):
             buf = ctypes.create_unicode_buffer(256)
             user32.GetWindowTextW(hwnd, buf, 256)
             t = (buf.value or "").lower()
-            if t and str(app_substr).strip().lower() in t:
+            if tc and tc in t:
+                found.append(hwnd)
+                return False
+            if ec and ec in _hwnd_exe_name(hwnd).lower():
                 found.append(hwnd)
                 return False
         except Exception:
@@ -218,35 +274,33 @@ def find_agent_window(app_substr):
     return found[0] if found else 0
 
 
-def activate_agent_window(app_substr):
-    """前台已匹配→True; 否则找回 Agent 窗口激活后再判(成功 True)。
-
-    SetForegroundWindow 受前台锁限制, 先模拟一次 ALT 按放解锁(无副作用)。
-    """
-    title, exe = get_foreground_title()
-    if app_matches(app_substr, title, exe):
-        return True
-    hwnd = find_agent_window(app_substr)
-    if not hwnd:
-        vlog(f"[focus] 找不到 {app_substr!r} 可见窗口 (前台 {title!r})")
-        return False
+def activate_hwnd(hwnd):
+    """激活窗口(最小化先还原; SetForegroundWindow 受前台锁限制, 先模拟一次
+    ALT 按放解锁)。返回是否成功。"""
     user32 = ctypes.windll.user32
-    ok = False
     try:
-        if user32.IsIconic(hwnd):            # 最小化先还原
-            user32.ShowWindow(hwnd, 9)       # SW_RESTORE
+        if user32.IsIconic(hwnd):
+            user32.ShowWindow(hwnd, 9)           # SW_RESTORE
             time.sleep(0.05)
-        user32.keybd_event(0x12, 0, 0, 0)    # ALT down: 解前台锁
-        user32.keybd_event(0x12, 0, 2, 0)    # ALT up
+        user32.keybd_event(0x12, 0, 0, 0)        # ALT down: 解前台锁
+        user32.keybd_event(0x12, 0, 2, 0)        # ALT up
         ok = bool(user32.SetForegroundWindow(hwnd))
         time.sleep(0.08)
+        return ok
     except Exception as e:
         vlog(f"[focus] 激活异常: {e}")
-    title2, exe2 = get_foreground_title()
-    matched = app_matches(app_substr, title2, exe2)
-    vlog(f"[focus] 找回 {app_substr!r}: {title!r}({exe!r}) → {title2!r}"
-         f"(SetForeground={'ok' if ok else 'fail'}, 匹配={'是' if matched else '否'})")
-    return matched
+        return False
+
+
+def resolve_voice_target(apps, last):
+    """前台未命中时的确定性找回(与 A 机 _recover_agent 同语义):
+    ① 上次会话 App(锚点, 窗口仍在才用); ② 按配置顺序第一个有窗口的。"""
+    if last is not None and find_app_window(last):
+        return last
+    for a in apps:
+        if a.get("voice_key") and find_app_window(a):
+            return a
+    return None
 
 
 # ------------------------------------------------ 主循环 -------------------
@@ -262,6 +316,10 @@ def main():
                     help="前台窗口/进程须包含此子串才注入语音键(默认 WorkBuddy)")
     ap.add_argument("--voice-key", default="ctrl+d",
                     help="语音键(默认 ctrl+d, 与 A 机 apps 配置一致)")
+    ap.add_argument("--config", default="",
+                    help="App 路由表 JSON 路径(默认自动找 exe 同目录 "
+                         "voice-config.json; 其 apps 表存在时优先于 "
+                         "--app-substr 单 App 兜底)")
     ap.add_argument("--enter-key", default="enter", help="回车事件注入的键(默认 enter)")
     ap.add_argument("--dry-run", action="store_true",
                     help="只解析事件并打印, 不真正注入(链路自测用)")
@@ -270,6 +328,33 @@ def main():
     ap.add_argument("--beacon-port", type=int, default=DEFAULT_BEACON_PORT,
                     help="广播 beacon 端口(默认 33335, 供 A 机自动发现; 0=关闭)")
     args = ap.parse_args()
+
+    # ---- App 路由表: voice-config.json 的 apps(与 A 机同构) > 单 App 兜底 ----
+    apps = []
+    cfg_path = str(args.config or "").strip()
+    if not cfg_path:
+        base = (os.path.dirname(sys.executable) if getattr(sys, "frozen", False)
+                else os.path.dirname(os.path.abspath(__file__)))
+        cand = os.path.join(base, "voice-config.json")
+        if os.path.isfile(cand):
+            cfg_path = cand
+    if cfg_path and os.path.isfile(cfg_path):
+        try:
+            with open(cfg_path, "r", encoding="utf-8") as f:
+                cfg = json.load(f)
+            for a in (cfg.get("apps") or []):
+                if isinstance(a, dict) and str(a.get("voice_key") or "").strip():
+                    apps.append(a)
+            vlog(f"[cfg] App 路由表({len(apps)} 个, 来自 {cfg_path}): "
+                 + ", ".join(f"{a.get('title_contains') or a.get('exe_contains')}"
+                             f"→{a.get('voice_key')}" for a in apps))
+        except Exception as e:
+            vlog(f"[cfg] 解析 {cfg_path} 失败({e}); 落到单 App 兜底")
+    if not apps:
+        apps = [{"title_contains": args.app_substr, "exe_contains": args.app_substr,
+                 "voice_key": args.voice_key}]
+        vlog(f"[cfg] 无 App 路由表, 单 App 兜底: {args.app_substr!r} → "
+             f"{args.voice_key!r}")
 
     if args.install_startup:
         startup = os.path.join(os.environ.get("APPDATA", ""),
@@ -298,6 +383,8 @@ def main():
     allow = str(args.allow).strip()
     learned = None        # 学习到的合法来源 IP
     bogus = 0
+    last_ref = {"a": None}   # 上次语音会话的 App(停录/找回锚点, 停录必回它)
+    last_enter = {"t": 0.0}  # 回车去抖
 
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
@@ -380,30 +467,77 @@ def main():
         name = str(ev.get("event") or "")
         if name == "voice_key":
             phase = str(ev.get("phase") or "start")
-            if args.dry_run:
-                title, exe = get_foreground_title()
-                hit = app_matches(args.app_substr, title, exe)
-                vlog(f"[dry] voice_key/{phase}: 前台 {title!r} "
-                     f"({'命中' if hit else '未命中→将找回激活'})")
-                continue
             title, exe = get_foreground_title()
-            if not app_matches(args.app_substr, title, exe):
-                # 旧逻辑直接跳过 → B 机回执实证「已发但没录」; 现改为找回激活
-                if not activate_agent_window(args.app_substr):
-                    vlog(f"[evt] voice_key/{phase} 跳过: "
-                         f"{args.app_substr!r} 窗口不存在或激活失败")
+            fg = match_app(apps, title, exe)
+            # 停录永远回到开录的那个 App(松手前焦点被抢也不丢停录键);
+            # 开录跟随前台(光标在谁那里就录进谁), 未命中才确定性找回。
+            if phase == "stop" and last_ref["a"] is not None:
+                target = last_ref["a"]
+            elif fg is not None:
+                target = fg
+            else:
+                target = resolve_voice_target(apps, last_ref["a"])
+            if target is None:
+                vlog(f"[evt] voice_key/{phase} 跳过: 前台 {title!r} 未配置"
+                     f"且找不到任何已配置 App 窗口")
+                continue
+            if target is fg:
+                if args.dry_run:
+                    vlog(f"[dry] voice_key/{phase}: 前台 {title!r} 命中 "
+                         f"{target.get('title_contains') or target.get('exe_contains')!r}"
+                         f" → 注入 {target['voice_key']}(不动焦点)")
                     continue
-            tap_key(args.voice_key, f"直通 {phase}")
+                tap_key(target["voice_key"], f"直通 {phase} 前台={title!r}")
+            else:
+                if args.dry_run:
+                    vlog(f"[dry] voice_key/{phase}: 前台 {title!r} 未命中 → "
+                         f"找回 {target.get('title_contains')!r} → "
+                         f"注入 {target['voice_key']}")
+                    continue
+                hwnd = find_app_window(target)
+                if not hwnd or not activate_hwnd(hwnd):
+                    vlog(f"[evt] voice_key/{phase} 跳过: "
+                         f"{target.get('title_contains')!r} 窗口不存在或激活失败")
+                    continue
+                fk = str(target.get("focus_key") or "").strip()
+                if fk:
+                    # 光切窗口不够的 Agent(聊天框是 webview)需先聚焦输入框
+                    time.sleep(0.2)
+                    tap_key(fk, "聚焦聊天输入框(focus_key)")
+                    time.sleep(0.3)
+                tap_key(target["voice_key"],
+                        f"直通 {phase} (找回 {target.get('title_contains')!r})")
+            last_ref["a"] = target
         elif name == "enter":
-            if args.dry_run:
-                vlog("[dry] 收到 enter: 将注入回车")
+            now = time.monotonic()
+            if now - last_enter["t"] < 1.2:
+                vlog("[evt] 忽略重复回车(1.2s 去抖)")
                 continue
+            last_enter["t"] = now
             title, exe = get_foreground_title()
-            if not app_matches(args.app_substr, title, exe):
-                if not activate_agent_window(args.app_substr):
+            fg = match_app(apps, title, exe)
+            target = fg if fg is not None else resolve_voice_target(apps,
+                                                                    last_ref["a"])
+            if target is None:
+                vlog(f"[evt] enter 跳过: 前台 {title!r} 未配置且找不到"
+                     f"任何已配置 App 窗口")
+                continue
+            if target is fg:
+                if args.dry_run:
+                    vlog(f"[dry] enter: 前台 {title!r} 命中 → 注入回车(不动焦点)")
+                    continue
+                tap_key(args.enter_key, f"直通回车 前台={title!r}")
+            else:
+                if args.dry_run:
+                    vlog(f"[dry] enter: 前台 {title!r} 未命中 → 找回 "
+                         f"{target.get('title_contains')!r} → 注入回车")
+                    continue
+                hwnd = find_app_window(target)
+                if not hwnd or not activate_hwnd(hwnd):
                     vlog("[evt] enter 跳过: Agent 窗口不存在或激活失败")
                     continue
-            tap_key(args.enter_key, "直通回车")
+                tap_key(args.enter_key,
+                        f"直通回车 (找回 {target.get('title_contains')!r})")
         else:
             vlog(f"[evt] 未知事件 {name!r} 来自 {src}, 忽略")
 

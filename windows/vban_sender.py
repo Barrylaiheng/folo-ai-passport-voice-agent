@@ -135,7 +135,33 @@ def main():
          f"{args.samplerate}Hz/{nbc}ch/16bit nbs={nbs} payload={payload}B")
 
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    # Windows 专治: UDP socket 收到 ICMP 不可达后, 下一次 sendto 会抛
+    # WSAECONNRESET(10054)。B 机短暂掉线/接收端未监听即触发, 曾把音频回调
+    # 整个杀死(sounddevice 文档: 回调抛异常后回调不再被调用, 且异常不通知
+    # 主线程 → 进程变僵尸)。SIO_UDP_CONNRESET=False 是该坑的标准修法。
+    # 实测三连坑: ①本机 Python socket 模块没导出 SIO_UDP_CONNRESET 常量;
+    # ②socket.ioctl 是白名单制, 传 0x9800000C 直接 ValueError;
+    # ③只能用 ctypes 直调 ws2_32.WSAIoctl。三重防御里这只是外层, 内层保命符
+    # 是回调里的 try/except(见 cb)。
+    def _disable_udp_connreset(s):
+        SIO_UDP_CONNRESET = 0x9800000C      # IOC_IN | IOC_VENDOR | 12
+        try:
+            import ctypes
+            zero = ctypes.c_ulong(0)
+            ret = ctypes.windll.ws2_32.WSAIoctl(
+                s.fileno(), SIO_UDP_CONNRESET,
+                ctypes.byref(zero), ctypes.sizeof(zero),   # in: FALSE
+                None, 0,
+                ctypes.byref(zero), None, None)            # out: bytesReturned
+            return ret == 0
+        except Exception:
+            return False
+    if _disable_udp_connreset(sock):
+        vlog("[vban-sender] SIO_UDP_CONNRESET=False (UDP 10054 免疫已开启)")
+    else:
+        vlog("[vban-sender] SIO_UDP_CONNRESET 未生效(非致命, 回调已有兜底)")
     framecounter = 0
+    sendfail = [0]  # 用 list 以便回调内可变(回调绝不允许抛异常)
 
     def cb(indata, frames, time_info, status):
         nonlocal framecounter
@@ -145,18 +171,57 @@ def main():
         off = 0
         while off + payload <= len(data):
             hdr = build_header(sr_idx, nbs, nbc, args.stream, framecounter)
-            sock.sendto(hdr + data[off:off + payload],
-                        (args.target, args.port))
+            try:
+                sock.sendto(hdr + data[off:off + payload],
+                            (args.target, args.port))
+            except OSError as e:
+                # 回调内绝不允许异常逃逸: 逃逸=流永久死亡(见上注释)。
+                # 只计数不抛出, 主循环心跳日志可见 sendfail 走势。
+                sendfail[0] += 1
+                if sendfail[0] % 100 == 1:
+                    vlog(f"[vban-sender] sendto 失败 x{sendfail[0]}: {e}")
             framecounter += 1
             off += payload
 
+    # ── 自愈主循环(2026-11-02 事故修复) ─────────────────────────────
+    # 旧版 `while True: sleep(1)` 对流死亡零感知: WASAPI 流会因音频引擎重启/
+    # 设备增删/格式切换被系统中止, sounddevice 文档明确"异常不传播到主线程",
+    # 于是进程活着、流死了、永远不推 —— B 机又持续在线时转发器不会重拉,
+    # 就成了无人救援的僵尸(2026-11-02 实锤: 用户说话 304 块入卡, 出网 0 包)。
+    # 现版: 每秒检查 stream.active, 失活即关流重开(5s 退避), 开流失败持续重试
+    # (设备被禁用再启用也能自动恢复)。每 60s 记一次心跳留取证线索。
+    REOPEN_BACKOFF = 5.0
+    HB_EVERY = 60.0
+    attempt = 0
     try:
-        with sd.RawInputStream(device=dev_idx, samplerate=args.samplerate,
-                               channels=nbc, dtype="int16", blocksize=nbs,
-                               callback=cb):
-            vlog("[vban-sender] 正在推流 (Ctrl+C 停止) ...")
-            while True:
-                time.sleep(1)
+        while True:
+            try:
+                with sd.RawInputStream(device=dev_idx,
+                                       samplerate=args.samplerate,
+                                       channels=nbc, dtype="int16",
+                                       blocksize=nbs, callback=cb) as stream:
+                    attempt = 0
+                    vlog("[vban-sender] 正在推流 (Ctrl+C 停止) ...")
+                    hb_last = time.monotonic()
+                    while True:
+                        time.sleep(1)
+                        if not stream.active:
+                            vlog("[vban-sender] 音频流已停止(设备变更/异常), 自动重开 ...")
+                            break
+                        now = time.monotonic()
+                        if now - hb_last >= HB_EVERY:
+                            hb_last = now
+                            vlog(f"[vban-sender] hb: frames={framecounter} "
+                                 f"sendfail={sendfail[0]} active={stream.active}")
+            except Exception as e:
+                # 开流失败也要留痕: except 里静默吞错 = 排障时两眼一抹黑
+                vlog(f"[vban-sender] 开流/运行异常: {type(e).__name__}: {e}")
+            # 走到这里 = 流失活或开流失败 → 退避后重开
+            attempt += 1
+            if attempt <= 3 or attempt % 10 == 0:
+                vlog(f"[vban-sender] 音频流失活/开流失败, "
+                     f"{REOPEN_BACKOFF:.0f}s 后重开(第 {attempt} 次重试) ...")
+            time.sleep(REOPEN_BACKOFF)
     except KeyboardInterrupt:
         vlog("\n[vban-sender] 已停止")
     except Exception as e:

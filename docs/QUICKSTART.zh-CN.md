@@ -55,6 +55,9 @@ macOS、Linux 和 ARM Windows 不在当前语音应用包的验收范围。
 ### 1.2 下载和解压
 
 1. 打开 [下载页面](https://github.com/manchunx7-bit/folo-ai-passport-voice/releases)，展开最近一次发布的 **Assets**。
+   （若你要的是**本仓库**的 Agent 模式版本，去
+   [folo-ai-passport-voice-agent 的 Releases](https://github.com/Barrylaiheng/folo-ai-passport-voice-agent/releases)
+   下载 `AI-Passport-Voice-v*.zip`，解压后直接双击 exe 即可，见 README 的「路线 A」。）
 2. 下载 **`ai-passport-voice-app-0.2.0.zip`** 语音应用包。旁边的 `.sha256` 用于校验，不要选择 Source code (zip)。
 3. 右键 ZIP → **全部解压** → 选择一个以后不会随意移动的目录。
 4. 打开解压目录里的 **`windows`** 文件夹。
@@ -62,12 +65,12 @@ macOS、Linux 和 ARM Windows 不在当前语音应用包的验收范围。
 | 文件 | 用途 |
 | --- | --- |
 | **`start.cmd`** | 每天双击这个启动，不要单独拖出文件夹 |
-| **`AI-Passport-Voice-v0.4.2.exe`** | 主程序，start.cmd 会自动调用 |
+| **`AI-Passport-Voice-vX.Y.Z.exe`** | 主程序，start.cmd 会自动调用（`vX.Y.Z` = 版本号，当前最新 v0.4.5；下文一律用这个占位写法） |
 | `diagnose.cmd` | 环境检查入口 |
 | `voice-config.example.json` | 配置样例；需要改键位时复制为 voice-config.json |
 | `install.cmd`、`.py` 文件 | 源码运行使用；有 EXE 的普通用户不用操作 |
 
-**完成标志：windows 文件夹里同时有 start.cmd 和 AI-Passport-Voice-v0.4.2.exe。**
+**完成标志：windows 文件夹里同时有 start.cmd 和 AI-Passport-Voice-vX.Y.Z.exe。**
 不要直接在压缩软件里双击运行。想从桌面启动，可右键 start.cmd 创建快捷方式，再把快捷方式放到桌面。
 
 如果只有 `.py`、没有 EXE，通常下载的是 GitHub 的 **Source code (zip)** 或克隆的源码。
@@ -265,7 +268,7 @@ macOS、Linux 和 ARM Windows 不在当前语音应用包的验收范围。
 ```
 
 6. 保留英文双引号、逗号，最后一项后不要加逗号。保存为 **UTF-8**。
-7. 确认文件在 **AI-Passport-Voice-v0.4.2.exe 旁边**，文件名不是 voice-config.json.txt。
+7. 确认文件在 **AI-Passport-Voice-vX.Y.Z.exe 旁边**，文件名不是 voice-config.json.txt。
 8. 双击 start.cmd，电脑窗口应显示 **热键: left-shift  模式: hold**。
 
 想改回右 Shift 时，把 hotkey_key 改为 **right-shift**，输入法也改为右 Shift，保存并重启转发窗口。
@@ -331,8 +334,8 @@ device_ip 仅在同一局域网允许单播、但广播发现受阻时有用，�
 Get-Content -LiteralPath .\voice-config.json -Raw -Encoding UTF8 | ConvertFrom-Json -ErrorAction Stop
 
 # 只列出键名或声卡，然后退出
-.\AI-Passport-Voice-v0.4.2.exe --list-keys
-.\AI-Passport-Voice-v0.4.2.exe --list-devices
+.\AI-Passport-Voice-vX.Y.Z.exe --list-keys
+.\AI-Passport-Voice-vX.Y.Z.exe --list-devices
 
 # 临时使用左 Shift；只影响本次运行，不会写回 JSON
 .\start.cmd --key left-shift --mode hold
@@ -448,7 +451,7 @@ Windows 自带语音输入可用 **Win + H** 打开，转发器也能模拟 `win
 Codex 或终端中不想等待“按任意键”时，用 EXE 入口：
 
 ```powershell
-.\AI-Passport-Voice-v0.4.2.exe --diagnose
+.\AI-Passport-Voice-vX.Y.Z.exe --diagnose
 ```
 
 诊断不能确认 Windows 当前默认输入、输入法实际音源、设备音频到达或识别出字。
@@ -474,6 +477,13 @@ Codex 或终端中不想等待“按任意键”时，用 EXE 入口：
 同时把声音用 VBAN 推过去（替代 DeskFlow 那种光标搬运），本版本已内置一键方案：
 
 - **B 机零配置**：解压发布包后，进 `btrigger/` 子目录，右键 `setup-bmachine.cmd` → 以管理员运行，
-  自动放行防火墙 + 登录自启。此后 A 机跟随 DeskFlow 焦点自动发现并直通 B 机，托盘只读显示「跟随： 焦点在 X」与在线机，无需任何点选。
-完整原理、通道端口与排错表见
-[跨机使用指南](CROSS_MACHINE.zh-CN.md)。
+  自动放行防火墙 + 注册登录自启 + **立即启动助手**。此后 A 机跟随 DeskFlow 焦点自动发现并直通 B 机，
+  托盘只读显示「跟随：焦点在 X」与在线机，无需任何点选。
+- **不用填 IP**：A 机只用 UDP 包的来源地址寻址（不信 B 机自报的地址，多网卡时自报值可能不通）。
+- **重启/换网会自愈**：B 机重启、DHCP 换地址、换网卡，A 端 30 秒内认新地址；A 机换 IP 后 B 端白名单也会自愈。
+- **验收**：B 机 `btrigger.log` 末尾应出现 `[beacon] 广播网卡: 192.168.x.x`；
+  A 机托盘「在线机」出现 `B-PC(192.168.x.x ?)`，B 机升级到 v0.4.5 后 `?` 变 `✓`
+  （`?` 表示对端是旧版、不应答探测，**不是故障**）。
+
+完整原理、通道端口、自愈范围表与排错四步见
+[跨机使用指南](CROSS_MACHINE.zh-CN.md)；踩过的坑见 [问题与教训沉淀](ISSUES.zh-CN.md)。

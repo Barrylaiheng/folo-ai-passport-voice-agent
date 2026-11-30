@@ -11,13 +11,18 @@ FoloToy AI Passport 硬件按键 → WiFi UDP → 本机转发器 → 向目标 
 
 | 文件 | 职责 |
 | --- | --- |
-| `hotkey_forwarder.py` | 主程序：UDP 事件循环、音频桥（VB-Cable）、按键策略（Agent 模式/输入法模式）、焦点观察器、确定性窗口找回、CDP 调度 |
+| `hotkey_forwarder.py` | 主程序：UDP 事件循环、音频桥（VB-Cable）、按键策略（Agent 模式/输入法模式）、焦点观察器、确定性窗口找回、CDP 调度、**跨机 beacon 发现与可达性探测** |
+| `vban_sender.py` | 自研 VBAN 发送端（冻结版以 `--vban-sender` 自派发）：读 CABLE Output → UDP 推到 B 机；含僵尸流自愈与心跳 |
+| `btrigger_daemon.py` | **B 机触发助手**（纯标准库零依赖，单独冻结成 exe）：收 A 机直通的按键事件 → 在 B 机本地注入；兼作在线广播（beacon）与探测应答 |
 | `tray_icon.py` | 系统托盘（纯 ctypes，零依赖）：右下角常驻图标，托盘菜单 = 打开日志 / 退出；不可用时自动降级为无托盘运行 |
 | `udp_transport.py` | 设备侧 UDP 协议：beacon 发现、ADPCM 音频流、事件收发、令牌校验 |
 | `trae_cdp.py` | Trae（Chromium/Electron）CDP 直连：点麦克风/完成键。**只认 `vscode-file://vscode-app`/workbench 页面**，防止误连占用同一调试端口的其他程序 |
 | `adpcm.py` | ADPCM 音频解码 |
 | `diagnose_voice.py` | 自检：Python 版本、VB-CABLE 两端、UDP 端口、配置文件 |
 | `voice-config.example.json` | 配置模板（部署时复制为 `voice-config.json`，该文件含个人配置，**不要提交到 git**） |
+
+> 若用户用的是**发布 zip 里的冻结 exe**（普通用户路线），无需 Python、无需本节部署步骤：
+> 解压 → 双击 exe（托盘常驻）。只有要改源码/自编译时才需要下面的环境。
 
 ## 部署步骤（Windows）
 
@@ -66,10 +71,22 @@ cd windows
 - **切回窗口 ≠ 输入框聚焦**：TRAE 的 Alt+V 只认输入框聚焦；窗口级切换后必须尽力 UIA 恢复（Chromium DOM 焦点通常随窗口切换自动恢复，UIA 失败可接受）。
 - **两处易错 ctypes**：`GetWindowThreadProcessId` 在 user32 不在 kernel32；`switch_to_window` 后立即查前台有竞态，需等待+重试。
 - **注释里禁写 `/*`**：若用户把 windows/ 代码同步进 ESP-IDF 固件工程，xtensa-gcc 开 `-Werror=comment` 会因注释里的 `/*` 报错。
+- **跨机寻址只认 UDP 包来源地址**（v0.4.5）：任何"从 beacon 报文里取对方 IP"的写法都是错的——
+  多网卡机器自报的地址可能来自另一条根本不通的链路；`recvfrom` 的 `addr[0]` 才作数。
+- **"没回包" ≠ "不可达"**（v0.4.5）：旧版 B 不认识探测报文，只有"曾经回过包"的地址才允许判不可达，
+  否则混合版本会显示满屏假故障。
+- **冻结态文件位置以 `sys.executable` 为准**：PyInstaller onedir 下 `__file__` 指向 `_internal/`，
+  日志/配置放 `__file__` 旁边会写错地方。
+- **Windows 命令行参数会吃中文**：`gh --title "中文"` / `python -c "中文"` 必乱码（cp936）；
+  内容一律写 UTF-8 文件再执行。
 
 ## 修改守则
 
 - 改 `hotkey_forwarder.py` 的按键策略前，先读 `press_agent_voice_key` / `_recover_agent` / `_focus_watcher` 的 docstring——里面记录了每个坑的实测结论。
-- 单元测试：`windows/tests/`，改动后用 `.venv\Scripts\python.exe -m pytest tests -x` 或逐文件 `python tests/test_xxx.py` 运行（无 pytest 时逐文件）。
+- **动手前先翻 [docs/ISSUES.zh-CN.md](docs/ISSUES.zh-CN.md)**：那里记录了已踩过的坑的
+  现象 / 根因 / 修复 / **防复发检查项**，改到相关模块前先把对应检查项过一遍。
+- 单元测试：`windows/tests/`（unittest 风格，无需 pytest）。改动后运行：
+  `.venv\Scripts\python.exe -m unittest windows.tests.test_xxx -v`
+  （无 pytest 时逐文件 `python windows/tests/test_xxx.py` 亦可）。当前共 51 项。
 - 不要引入云端 ASR / 录音上传；本项目红线是"语音不过云端、引导不给答案"。
 - 提交信息用中文一句话说明行为变化；CHANGELOG.md 同步追加。

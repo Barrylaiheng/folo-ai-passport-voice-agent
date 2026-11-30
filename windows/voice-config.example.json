@@ -19,6 +19,7 @@
   "cross_trigger": {
     "target": "",
     "port": 33334,
-    "token": ""
+    "token": "",
+    "screen_map": {}
   }
 }

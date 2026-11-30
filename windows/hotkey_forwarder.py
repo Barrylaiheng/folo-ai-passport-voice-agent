@@ -886,6 +886,20 @@ class Forwarder:
         xt = getattr(args, "cross_trigger", None) or {}
         self._cross_token = str((xt or {}).get("token") or "")
         self._cross_port = int((xt or {}).get("port") or CROSS_TRIGGER_PORT)
+        # 屏幕名 → 目标 的别名表(2026-11-30 客服机事故兜底):
+        #   DeskFlow 的"屏幕名"与 Windows"计算机名"不一致时, 既可能 B 机旧版
+        #   (不宣告屏幕名), 也可能 B 机读不到 DeskFlow 配置(读不到 screen 字段)。
+        #   这两种情况都只能靠人配一次别名:
+        #     "cross_trigger": {"screen_map": {"guestservis": "192.168.110.68"}}
+        #   值可以是 IP, 也可以是计算机名。留空则该功能关闭。
+        self._screen_map = {}
+        _sm = (xt or {}).get("screen_map")
+        if isinstance(_sm, dict):
+            for k, v in _sm.items():
+                k = str(k or "").strip().lower()
+                v = str(v or "").strip()
+                if k and v:
+                    self._screen_map[k] = v
         self.cross = CrossTriggerSender("", self._cross_port, self._cross_token)
         self.focus_screen = socket.gethostname()  # 初始假定在本机, 随后被日志纠偏
         # 跨网模式(2026-10-14): 穿透隧道公网地址(host:port) + 配对令牌。
@@ -1260,14 +1274,26 @@ class Forwarder:
         if cands:
             cands.sort(reverse=True)
             return cands[0][2]
+        # 兜底1: 用户配的别名表(screen_map: DeskFlow 屏幕名 → IP/计算机名)
+        alias = getattr(self, "_screen_map", {}) or {}
+        want = str(alias.get(screen.lower()) or "").strip().lower()
+        if want:
+            for ip, info in (self.discovered or {}).items():
+                if now - info.get("last", 0) >= 30:
+                    continue
+                if want in (ip.lower(), str(info.get("host") or "").strip().lower()):
+                    print(f"[route] 焦点机 {screen} 经 screen_map 别名 → {ip} (已发)")
+                    return ip
         # 匹配失败 → 静默兜底是最坏的失败方式(用户只看到"没反应")。
         # 这里把"焦点屏幕名"和"在线机的所有名字"一起打出来, 让差异一眼可见。
         print(f"[route] 焦点机 {screen} 不在线(30s 内无 beacon), 兜底本机注入")
         if online:
             print(f"[route]   在线条目: {', '.join(online)}")
             print(f"[route]   ⚠ 若焦点屏幕名与上面任何名字都不一致, 就是跨机路由失效的"
-                  f"根因: DeskFlow 屏幕名 ≠ Windows 计算机名(同屏请改 DeskFlow 客户端"
-                  f"的 screen-name, 或用 v0.4.6+ 的 B 机以宣告 screen 名)")
+                  f"根因: DeskFlow 屏幕名 ≠ Windows 计算机名。可三选一:"
+                  f"① B 机升级到 v0.4.6+(它会宣告屏幕名); "
+                  f"② 改 B 机 DeskFlow 客户端配置的 screen-name; "
+                  f"③ 在 voice-config.json 的 cross_trigger.screen_map 里加别名")
         return None
 
     def press_agent_voice_key(self, action):

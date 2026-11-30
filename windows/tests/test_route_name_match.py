@@ -23,9 +23,10 @@ class _Host:
 
     _route_target = hf.Forwarder._route_target
 
-    def __init__(self, focus_screen, discovered):
+    def __init__(self, focus_screen, discovered, screen_map=None):
         self.focus_screen = focus_screen
         self.discovered = discovered
+        self._screen_map = screen_map or {}
 
 
 def _ent(host="WIN-20261110IRL", screen="", ip="192.168.110.68"):
@@ -59,6 +60,38 @@ class Test按屏幕名匹配(unittest.TestCase):
     def test_大小写不敏感(self):
         h = _Host("GUESTSERVIS",
                   {"192.168.110.68": _ent(screen="guestservis")})
+        self.assertEqual(h._route_target(), "192.168.110.68")
+
+
+class Test别名表兜底(unittest.TestCase):
+    """B 机是旧版(无 screen 字段)且 DeskFlow 屏幕名 ≠ 计算机名 时,
+    只能靠用户配一次 screen_map。"""
+
+    def test_别名指向IP(self):
+        h = _Host("guestservis",
+                  {"192.168.110.68": _ent(screen="", host="WIN-20261110IRL")},
+                  screen_map={"guestservis": "192.168.110.68"})
+        self.assertEqual(h._route_target(), "192.168.110.68")
+
+    def test_别名指向计算机名(self):
+        h = _Host("guestservis",
+                  {"192.168.110.68": _ent(screen="", host="WIN-20261110IRL")},
+                  screen_map={"guestservis": "WIN-20261110IRL"})
+        self.assertEqual(h._route_target(), "192.168.110.68")
+
+    def test_别名不存在则仍兜底本机(self):
+        h = _Host("guestservis",
+                  {"192.168.110.68": _ent(screen="", host="WIN-20261110IRL")},
+                  screen_map={"otherscreen": "192.168.110.68"})
+        self.assertIsNone(h._route_target())
+
+    def test_有screen字段时优先用screen而非别名(self):
+        h = _Host("guestservis",
+                  {"192.168.110.68": _ent(screen="guestservis",
+                                          host="WIN-20261110IRL"),
+                   "192.168.110.209": _ent(screen="other",
+                                           host="WIN-KIG69MGTISP")},
+                  screen_map={"guestservis": "192.168.110.209"})
         self.assertEqual(h._route_target(), "192.168.110.68")
 
 

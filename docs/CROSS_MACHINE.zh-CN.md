@@ -107,6 +107,25 @@
 > v0.4.6 起 B 机会在 beacon 里宣告自己的屏幕名、A 端两个名字都认；
 > 若 B 机是旧版，改它的 DeskFlow 客户端配置，把 `screen-name` 改成 Windows 计算机名即可。
 
+### 5.1 兜底：在 A 机配屏幕名别名表（不用动 B 机）
+
+如果 B 机是旧版（不宣告屏幕名）且你不想改它的 DeskFlow 配置，可以在 **A 机**的
+`voice-config.json` 里配一次别名（键 = DeskFlow 屏幕名，值 = B 机 IP 或计算机名）：
+
+```jsonc
+"cross_trigger": {
+  "target": "",
+  "port": 33334,
+  "token": "",
+  "screen_map": { "guestservis": "192.168.110.68" }
+}
+```
+
+配完重启转发器即可。日志里会看到 `[route] 焦点机 <屏幕名> 经 screen_map 别名 → <ip> (已发)`。
+
+> 怎么知道该填哪个屏幕名？看 A 机 `forwarder.log` 的 `[deskflow] 焦点 → <名字>`：
+> 切焦点到那台机，看它显示的名字就是别名表的键；键值也可以直接填 B 机的 Windows 计算机名。
+
 ---
 
 ## 6. 排错

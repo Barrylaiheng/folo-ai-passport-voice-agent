@@ -15,3 +15,6 @@ __pycache__/
 .env*
 build/
 *.zip.sha256
+
+# 本地归档: 一次性清理/调试脚本, 不进版本库
+tools/legacy/

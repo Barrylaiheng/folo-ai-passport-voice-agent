@@ -1234,10 +1234,18 @@ class Forwarder:
         if not screen or screen.lower() == local.lower():
             return None
         now = time.monotonic()
+        cands = []
         for ip, info in (self.discovered or {}).items():
-            if now - info.get("last", 0) < 30 and \
-               str(info.get("host", "")).strip().lower() == screen.lower():
-                return ip
+            if now - info.get("last", 0) >= 30:
+                continue
+            if str(info.get("host", "")).strip().lower() != screen.lower():
+                continue
+            # 同一主机可能有多块网卡(有线/热点/VPN)各报一条: 探测通的优先,
+            # 其次取最新 beacon。旧版 B 不应答探测(ok=None), 排序结果与旧版一致。
+            cands.append((info.get("ok") is True, info.get("last", 0), ip))
+        if cands:
+            cands.sort(reverse=True)
+            return cands[0][2]
         print(f"[route] 焦点机 {screen} 不在线(30s 内无 beacon), 兜底本机注入")
         return None
 
@@ -1859,8 +1867,35 @@ def _maybe_start_vban(cfg):
     return None
 
 
+def _local_ips():
+    """本机全部局域网 IPv4(集合, 排除回环)。
+
+    2026-11-30 教训: 旧实现只用 `connect(("8.8.8.8", 80))` 取"默认路由源地址",
+    多网卡(有线 + 热点/VPN)时只回报其中一个 —— 用它判"这条 beacon 是不是我
+    自己发的"会漏判, 用自己的另一个地址当目标推流。判定本机必须用全集。
+    """
+    ips = set()
+    try:
+        for fam, _, _, _, sa in socket.getaddrinfo(
+                socket.gethostname(), None, socket.AF_INET):
+            if sa and sa[0]:
+                ips.add(sa[0])
+    except Exception:
+        pass
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            s.connect(("8.8.8.8", 80))   # 不发包, 只问路由表选哪个源地址
+            ips.add(s.getsockname()[0])
+        finally:
+            s.close()
+    except Exception:
+        pass
+    return {ip for ip in ips if ip and not ip.startswith("127.")}
+
+
 def _local_ip():
-    """本机局域网 IP(UDP connect 技巧, 不发包)。"""
+    """本机局域网 IP(单值, 兼容旧调用: 优先默认路由那个)。"""
     try:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         s.connect(("8.8.8.8", 80))
@@ -1868,7 +1903,8 @@ def _local_ip():
         s.close()
         return ip
     except Exception:
-        return ""
+        ips = _local_ips()
+        return sorted(ips)[0] if ips else ""
 
 
 def _start_vban_follow(cfg, fwd):
@@ -1912,14 +1948,18 @@ def _start_vban_follow(cfg, fwd):
 
     def _loop():
         procs = {}
-        myip = ""
+        myips = set()
         while True:
             time.sleep(5)
             try:
                 now = time.monotonic()
-                myip = _local_ip() or myip
-                online = {ip for ip, info in (fwd.discovered or {}).items()
-                          if now - info.get("last", 0) < 30 and ip != myip}
+                myips = _local_ips() or myips
+                fresh = {ip: info for ip, info in (fwd.discovered or {}).items()
+                         if now - info.get("last", 0) < 30 and ip not in myips}
+                # 探测确认「不可达」的地址不推流(B 机重启/换 IP 后旧条目还在 TTL 内);
+                # 一条都不通时退回全推 —— 旧版 B 不应答探测, 不能因探测缺失而停流。
+                reach = {ip for ip, i in fresh.items() if i.get("ok") is not False}
+                online = reach or set(fresh)
                 for ip in list(procs):
                     if ip not in online:
                         try:
@@ -2236,12 +2276,37 @@ def main():
 
 # ---------- 跨机自动发现 / 配对(P1) ----------
 BEACON_EVT_TYPE = 0x22   # 与 btrigger_daemon 广播 beacon 同型
+PROBE_TYPE = 0x23        # A→B 可达性探测(v0.4.5): 2B 随机数
+PONG_TYPE = 0x24         # B→A 探测应答: 原样回显那 2B
+BEACON_TTL = 30.0        # beacon 条目存活期(秒)
+BEACON_DROP = 180.0      # 条目彻底删除(远大于 TTL, 留给重复发现)
+PROBE_EVERY = 5.0        # 同一地址探测间隔
+PROBE_DEAD = 15.0        # 超过这么久无应答 → 判定不可达
+DEFAULT_BTRIGGER_PORT = 33334
 
 
 def _start_beacon_listener(fwd, port):
-    """A 机监听 B 机助手 beacon(0x22), 维护 discovered 列表(带 TTL 30s)。"""
+    """A 机监听 B 机助手 beacon(0x22), 维护 discovered 表(带 TTL)。
+
+    🔴 寻址铁律(v0.4.5, 2026-11-30 重启换网事故根治):
+    **只用 UDP 包来源地址 addr[0] 作为目标 IP**, beacon 自报的 "ip" 仅作诊断。
+    实测证据: B 机重启后 WiFi 抢到默认路由, beacon 自报 192.168.31.154,
+    而真实可达的包来源是 192.168.110.209 —— 旧版信任自报值, 结果音频推流和
+    按键直通全发进黑洞, 托盘还理直气壮显示那个错地址。
+    这也是 sd01 / entree-beacon / network_discovery 等实现的通行做法:
+    谁能把这个包送到我这里, 谁就是能收我回包的地址。
+
+    可达性自检: 每条目每 5s 发 PROBE(0x23+2B 随机数), B 回 PONG(0x24) 回显。
+    通的条目 ok=True 优先路由/推流; 明确不通的 ok=False 不推流。
+    旧版 B 不认识 0x23 → 永不回 PONG → ok 恒为 None → 行为与旧版一致(向后兼容)。
+    """
+    import os as _os
+    import select as _select
     import socket as _s
+
     fwd._beacon_stop = threading.Event()
+    stop = fwd._beacon_stop
+
     def _loop():
         bs = _s.socket(_s.AF_INET, _s.SOCK_DGRAM)
         try:
@@ -2253,26 +2318,119 @@ def _start_beacon_listener(fwd, port):
         except OSError as e:
             print(f"[beacon] 监听 {port} 失败: {e}", file=sys.stderr)
             return
-        bs.settimeout(1.0)
-        print(f"[beacon] 监听 B 机发现信号 0.0.0.0:{port}")
-        while not fwd._beacon_stop.is_set():
-            try:
-                data, addr = bs.recvfrom(1024)
-            except _s.timeout:
-                continue
-            except Exception:
-                break
-            if not data or data[0] != BEACON_EVT_TYPE:
-                continue
+        bs.setblocking(False)
+
+        ps = _s.socket(_s.AF_INET, _s.SOCK_DGRAM)   # 探测发送 + 收 PONG
+        try:
+            ps.bind(("0.0.0.0", 0))
+            ps.setblocking(False)
+        except OSError:
+            pass
+        try:
+            probe_port = ps.getsockname()[1]
+        except OSError:
+            probe_port = 0
+        print(f"[beacon] 监听 B 机发现信号 0.0.0.0:{port} "
+              f"(可达性探测端口 {probe_port})")
+
+        pending = {}   # nonce(2B) -> (ip, 发出时刻)
+        warned = {}    # ip -> 上次「自报≠来源」告警时刻
+
+        def _on_beacon(data, addr):
+            src = str(addr[0])
             try:
                 info = json.loads(data[1:].decode("utf-8"))
             except Exception:
-                continue
-            if info.get("role") != "btrigger":
-                continue
-            ip = str(info.get("ip") or addr[0])
-            fwd.discovered[ip] = {"host": str(info.get("host", ip)),
-                                  "last": time.monotonic()}
+                return
+            if not isinstance(info, dict) or info.get("role") != "btrigger":
+                return
+            rep = str(info.get("ip") or "")
+            host = str(info.get("host") or src)
+            try:
+                bport = int(info.get("port") or DEFAULT_BTRIGGER_PORT)
+            except (TypeError, ValueError):
+                bport = DEFAULT_BTRIGGER_PORT
+            ent = fwd.discovered.get(src)
+            if ent is None:
+                ent = {"ok": None, "pong_at": 0.0, "probed": 0.0}
+                fwd.discovered[src] = ent
+                print(f"[beacon] 发现 B 机助手 {host} @ {src}"
+                      + (f" (自报 {rep}, 以来源地址为准)" if rep and rep != src
+                         else ""))
+            ent["host"] = host
+            ent["port"] = bport
+            ent["last"] = time.monotonic()
+            ent["rep"] = rep or ent.get("rep") or ""
+            ent["src"] = src
+            if rep and rep != src and time.time() - warned.get(src, 0) > 300:
+                warned[src] = time.time()
+                print(f"[beacon] ⚠ {host} 自报 IP {rep} ≠ 包来源 {src}; "
+                      f"按来源寻址(B 机多网卡/重启换网时自报值不可信)")
+
+        def _on_pong(data, addr):
+            nonce = data[1:3]
+            hit = pending.pop(nonce, None)
+            if not hit:
+                return
+            ip = hit[0]
+            ent = fwd.discovered.get(ip)
+            if ent is None:
+                return
+            ent["pong_at"] = time.monotonic()
+            if ent.get("ok") is not True:
+                ent["ok"] = True
+                print(f"[probe] {ip} 可达 ✓"
+                      + ("" if str(addr[0]) == ip else f" (回包源 {addr[0]})"))
+            elif str(addr[0]) != ip and time.time() - warned.get("pong:" + ip, 0) > 300:
+                warned["pong:" + ip] = time.time()
+                print(f"[probe] ⚠ 发往 {ip} 的探测, 回包来自 {addr[0]} "
+                      f"(路径上存在地址改写/NAT)")
+
+        def _send_probes():
+            now = time.monotonic()
+            for ip, ent in list(fwd.discovered.items()):
+                if now - ent.get("last", 0) > BEACON_TTL:
+                    continue
+                if now - ent.get("probed", 0) < PROBE_EVERY:
+                    continue
+                if (now - ent.get("pong_at", 0) > PROBE_DEAD
+                        and ent.get("ok") is not False):
+                    ent["ok"] = False
+                    print(f"[probe] {ip} {int(PROBE_DEAD)}s 无应答, 判定不可达"
+                          f"(不推流/不路由; 仍会继续探测)")
+                nonce = _os.urandom(2)
+                pending[nonce] = (ip, now)
+                ent["probed"] = now
+                try:
+                    ps.sendto(bytes((PROBE_TYPE,)) + nonce,
+                              (ip, int(ent.get("port") or DEFAULT_BTRIGGER_PORT)))
+                except Exception:
+                    pass
+            for k in [k for k, (_, t) in pending.items() if now - t > 10]:
+                pending.pop(k, None)
+            # 清理长期不再出现的条目(换 IP 后的旧条目), 避免无限增长
+            for k in [k for k, v in fwd.discovered.items()
+                      if now - v.get("last", 0) > BEACON_DROP]:
+                fwd.discovered.pop(k, None)
+
+        while not stop.is_set():
+            try:
+                rd, _, _ = _select.select([bs, ps], [], [], 1.0)
+            except Exception:
+                break
+            for sk in rd:
+                while True:
+                    try:
+                        data, addr = sk.recvfrom(1024)
+                    except (BlockingIOError, _s.timeout, OSError):
+                        break
+                    if not data:
+                        continue
+                    if sk is bs and data[0] == BEACON_EVT_TYPE:
+                        _on_beacon(data, addr)
+                    elif sk is ps and data[0] == PONG_TYPE and len(data) >= 3:
+                        _on_pong(data, addr)
+            _send_probes()
     threading.Thread(target=_loop, daemon=True).start()
 
 
@@ -2381,9 +2539,17 @@ def _tray_menu():
         pass
     try:
         now = time.monotonic()
-        online = [f"{info.get('host', '?')}({ip})"
-                  for ip, info in fwd.discovered.items()
-                  if now - info.get("last", 0) < 30]
+        online = []
+        for ip, info in fwd.discovered.items():
+            if now - info.get("last", 0) >= BEACON_TTL:
+                continue
+            # ✓/✗ = 探测结论; ? = 对端未应答探测(旧版 B)。括号里恒为**实际
+            # 寻址地址**(包来源地址), 自报值不一致时才额外标注出来。
+            tag = ("✓" if info.get("ok") is True
+                   else "✗" if info.get("ok") is False else "?")
+            rep = str(info.get("rep") or "")
+            extra = (" 自报" + rep) if (rep and rep != ip) else ""
+            online.append(f"{info.get('host', '?')}({ip} {tag}){extra}")
         if online:
             status.append("在线机: " + "  ".join(online))
     except Exception:

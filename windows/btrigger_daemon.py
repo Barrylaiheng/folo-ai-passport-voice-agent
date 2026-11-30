@@ -28,6 +28,14 @@ v0.4.4 多 App 跟随焦点(2026-11-02, 根治「光标在 TRAE 按键被拽去 
     App(锚点) 或配置顺序第一个有窗口的; 停录(stop)永远回到开录的那个 App
     (即使松手前焦点已被别处抢走)。回车事件同样跟随, 附 1.2s 去抖。
 
+v0.4.5 重启/换网自愈(2026-11-30, 根治「重启后 A 端显示的 IP 对不上、按键
+和音频同时失灵」):
+    ① beacon 改为**按网卡逐个绑定发送**, 报文里的 "ip" 恒等于该包源地址,
+       多网卡(有线/热点/VPN)时每块网卡各发一份, 不再只报默认路由那个;
+    ② 新增探测应答 0x23 → 0x24(原样回显 2B 随机数), 供 A 机判断"到底通不通";
+    ③ 学习来的来源白名单不再永久锁死: 带令牌时令牌对即改认新来源, 无令牌时
+       旧来源静默超过 LEARN_TTL(120s) 后改认 —— A 机换 IP 不再静默丢按键。
+
 用法(B 机, 纯标准库零依赖):
     python btrigger_daemon.py                          # 自动加载同目录 voice-config.json
     python btrigger_daemon.py --token mysecret --allow 192.168.110.127
@@ -49,23 +57,82 @@ DEFAULT_PORT = 33334
 RECV_BUF = 1024
 BEACON_TYPE = 0x22            # B 机助手广播 beacon: A 机据此自动发现, 与设备 0x01-0x04 / 触发 0x21 区分
 DEFAULT_BEACON_PORT = 33335
+PROBE_TYPE = 0x23             # A→B 可达性探测(v0.4.5): [0x23][2B 随机数]
+PONG_TYPE = 0x24              # B→A 应答: [0x24][同一 2B 随机数]
+LEARN_TTL = 120.0             # 学习来的来源 IP 超过这么久无有效报文 → 允许被新来源替换
+
+
+def _local_ipv4s():
+    """本机全部局域网 IPv4(排除回环, 去重保序)。
+
+    2026-11-30 事故: 旧实现只 `connect(("8.8.8.8", 80))` 取默认路由源地址,
+    B 机重启后 WiFi 抢到默认路由 → 自报 192.168.31.154, 而 A 机在同一条
+    192.168.110.x 网段上, 两者根本不通 → A 机推流/按键全进黑洞。
+    多网卡机器必须把所有网卡都宣告出去(以各网卡自身为源发广播)。
+    """
+    ips = []
+    try:
+        for fam, _, _, _, sa in socket.getaddrinfo(
+                socket.gethostname(), None, socket.AF_INET):
+            if sa and sa[0] and sa[0] not in ips:
+                ips.append(sa[0])
+    except Exception:
+        pass
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            s.connect(("8.8.8.8", 80))   # 不发包, 只问路由表选哪个源地址
+            ip = s.getsockname()[0]
+            if ip and ip not in ips:
+                ips.append(ip)
+        finally:
+            s.close()
+    except Exception:
+        pass
+    return [ip for ip in ips if ip and not ip.startswith("127.")]
 
 
 def get_local_ip():
-    """本机局域网 IPv4(beacon 宣告用, 让 A 机学到 B 的 IP, 免手填)。"""
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    """本机局域网 IPv4(单值, 兼容旧调用: 默认路由那个, 无则取第一个)。"""
     try:
-        s.connect(("8.8.8.8", 80))
-        ip = s.getsockname()[0]
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            s.connect(("8.8.8.8", 80))
+            return s.getsockname()[0]
+        finally:
+            s.close()
     except Exception:
-        ip = "127.0.0.1"
-    finally:
-        s.close()
-    return ip
+        ips = _local_ipv4s()
+        return ips[0] if ips else "127.0.0.1"
+
+def may_relearn(tail, data, learned_at, now=None):
+    """A 机换 IP 后, 是否允许把「学习来的来源」改认到新来源 IP。
+
+    带令牌(tail 非空): 令牌尾匹配即可**立即**改认 —— 令牌才是身份, IP 只是
+    路由; A 机重启换网令牌不变, 立即恢复。无令牌: 只有旧来源静默超过
+    LEARN_TTL 才改认, 避免"局域网里谁先来谁顶替"。
+    """
+    now = time.time() if now is None else now
+    if tail:
+        return len(data) > 5 and data[-4:] == tail
+    return (now - learned_at) > LEARN_TTL
+
 
 # ---------------------------------------------------------------- 日志 ------
 
 _LOG = None
+
+
+def _app_dir():
+    """程序所在目录: 冻结后 __file__ 指向 _internal/, 日志/配置必须落在 exe 旁边。
+
+    2026-11-30 实测: onedir 冻结版 `__file__` = `<dist>/_internal/btrigger_daemon.py`,
+    于是 btrigger.log 被写进 _internal/(用户和文档都去 exe 同目录找, 找不到)。
+    冻结态一律以 sys.executable 所在目录为准。
+    """
+    if getattr(sys, "frozen", False):
+        return os.path.dirname(os.path.abspath(sys.executable))
+    return os.path.dirname(os.path.abspath(__file__))
 
 
 def vlog(msg):
@@ -78,8 +145,8 @@ def vlog(msg):
         pass
     if _LOG is None:
         try:
-            _LOG = open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                     "btrigger.log"), "a", encoding="utf-8")
+            _LOG = open(os.path.join(_app_dir(), "btrigger.log"), "a",
+                        encoding="utf-8")
         except Exception:
             return
     try:
@@ -306,7 +373,6 @@ def resolve_voice_target(apps, last):
 # ------------------------------------------------ 主循环 -------------------
 
 def main():
-    here = os.path.dirname(os.path.abspath(__file__))
     ap = argparse.ArgumentParser(description="B 机触发助手(接收 A 机直通事件并本地注入)")
     ap.add_argument("--port", type=int, default=DEFAULT_PORT,
                     help=f"监听端口(默认 {DEFAULT_PORT}, 须与 A 机 cross_trigger.port 一致)")
@@ -333,9 +399,7 @@ def main():
     apps = []
     cfg_path = str(args.config or "").strip()
     if not cfg_path:
-        base = (os.path.dirname(sys.executable) if getattr(sys, "frozen", False)
-                else os.path.dirname(os.path.abspath(__file__)))
-        cand = os.path.join(base, "voice-config.json")
+        cand = os.path.join(_app_dir(), "voice-config.json")
         if os.path.isfile(cand):
             cfg_path = cand
     if cfg_path and os.path.isfile(cfg_path):
@@ -382,6 +446,7 @@ def main():
     tail = _fnv1a4(args.token) if str(args.token).strip() else b""
     allow = str(args.allow).strip()
     learned = None        # 学习到的合法来源 IP
+    learned_at = 0.0      # 该来源最后一次有效报文时刻(A 机换 IP 时据此自愈)
     bogus = 0
     last_ref = {"a": None}   # 上次语音会话的 App(停录/找回锚点, 停录必回它)
     last_enter = {"t": 0.0}  # 回车去抖
@@ -398,27 +463,56 @@ def main():
           f"dry_run={args.dry_run}")
 
     # ---- B 机助手 beacon 广播(供 A 机自动发现/配对, 免手填 IP) ----
+    # 2026-11-30 重写: 原来只发一个包、自报默认路由地址, B 机多网卡时会报错
+    # 网卡。现在按网卡逐个「绑定该网卡本地地址 → 发全局广播」, 这样每个包的
+    # **源地址恒等于该网卡地址**, 报文里的 "ip" 也随之写该网卡地址, 与源地址
+    # 永远一致(A 机新旧版本都不会被误导)。A 机侧仍以包源地址为准(v0.4.5)。
     _beacon_stop = threading.Event()
     if args.beacon_port and args.beacon_port > 0:
         _bp = args.beacon_port
-        _pkt = (bytes((BEACON_TYPE,))
-                + json.dumps({"role": "btrigger",
-                              "host": socket.gethostname(),
-                              "ip": get_local_ip(),
-                              "port": args.port}).encode("utf-8"))
-        def _beacon_loop():
-            bs = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            try:
-                bs.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-            except Exception:
-                pass
-            vlog(f"[beacon] 广播 B 机助手发现信号 → 255.255.255.255:{_bp}")
-            while not _beacon_stop.is_set():
+
+        def _beacon_socks():
+            """为每块网卡建一个绑定该网卡地址的广播 socket: {本地IP: sock}。"""
+            out = {}
+            for lip in (_local_ipv4s() or [""]):
                 try:
-                    bs.sendto(_pkt, ("255.255.255.255", _bp))
+                    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                    s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+                    if lip:
+                        s.bind((lip, 0))   # 绑定 = 强制该包走这块网卡
+                    out[lip] = s
                 except Exception as e:
-                    vlog(f"[beacon] 广播失败: {e}")
+                    vlog(f"[beacon] 网卡 {lip or '(默认)'} 广播 socket 建立失败: {e}")
+            return out
+
+        def _beacon_loop():
+            socks = {}
+            last_scan = 0.0
+            while not _beacon_stop.is_set():
+                now = time.monotonic()
+                if now - last_scan > 15:      # 网卡/IP 变了(重启换网)能自愈
+                    last_scan = now
+                    for s in socks.values():
+                        try:
+                            s.close()
+                        except Exception:
+                            pass
+                    socks = _beacon_socks()
+                    vlog(f"[beacon] 广播网卡: "
+                         f"{', '.join(k or '(默认)' for k in socks) or '无'}")
+                for lip, s in list(socks.items()):
+                    pkt = (bytes((BEACON_TYPE,))
+                           + json.dumps({"role": "btrigger",
+                                         "host": socket.gethostname(),
+                                         "ip": lip or get_local_ip(),
+                                         "ips": list(socks),
+                                         "port": args.port}).encode("utf-8"))
+                    try:
+                        s.sendto(pkt, ("255.255.255.255", _bp))
+                    except Exception as e:
+                        vlog(f"[beacon] 网卡 {lip or '(默认)'} 广播失败: {e}")
                 _beacon_stop.wait(2.0)
+
         threading.Thread(target=_beacon_loop, daemon=True).start()
 
     sock.settimeout(5.0)
@@ -430,19 +524,42 @@ def main():
         except OSError:
             break
         src = addr[0]
-        # ---- 来源白名单 ----
+        if not data:
+            continue
+        # ---- 可达性探测(0x23): 只回显, 不执行任何动作 ----
+        # 探测本身不构成危险动作(等价 ICMP echo), 故不受来源白名单限制:
+        # A 机换了 IP 也能拿到"路通/不通"的真实结论, 而不是一片沉默。
+        if data[0] == PROBE_TYPE and len(data) >= 3:
+            try:
+                sock.sendto(bytes((PONG_TYPE,)) + data[1:3], addr)
+            except Exception as e:
+                vlog(f"[probe] 应答 {src} 失败: {e}")
+            continue
+        # ---- 来源白名单(v0.4.5: 学习来的来源可自愈) ----
         if allow and src != allow:
             bogus += 1
             if bogus <= 3 or bogus % 50 == 0:
-                vlog(f"[sec] 丢弃非白名单来源 {src} (累计 {bogus})")
+                vlog(f"[sec] 丢弃非白名单来源 {src} (累计 {bogus})"
+                     f" —— 若 A 机 IP 已变, 请改 --allow 或留空改用学习模式")
             continue
         if not allow and learned is not None and src != learned:
-            bogus += 1
-            if bogus <= 3 or bogus % 50 == 0:
-                vlog(f"[sec] 丢弃陌生来源 {src} (已锁定 {learned}, 累计 {bogus})")
-            continue
+            # A 机重启/DHCP 换 IP 后, 旧 learned 会让按键静默失效(音频走 VBAN
+            # 不受影响, 极难察觉)。带令牌时只要令牌对就立即改认新来源; 无令牌
+            # 时只在旧来源静默超过 LEARN_TTL 后才改认, 不放大被冒用风险。
+            may = may_relearn(tail, data, learned_at)
+            if may:
+                vlog(f"[sec] 来源变更 {learned} → {src}, 重新学习"
+                     f"({'令牌校验通过' if tail else '旧来源已静默超时'})")
+                learned = src
+                learned_at = time.time()
+            else:
+                bogus += 1
+                if bogus <= 3 or bogus % 50 == 0:
+                    vlog(f"[sec] 丢弃陌生来源 {src} (已锁定 {learned}, "
+                         f"累计 {bogus})")
+                continue
         # ---- 报文解析 ----
-        if not data or data[0] != CROSS_EVT_TYPE:
+        if data[0] != CROSS_EVT_TYPE:
             bogus += 1
             continue
         body = data[1:]
@@ -462,7 +579,10 @@ def main():
             continue
         if learned is None and not allow:
             learned = src
+            learned_at = time.time()
             vlog(f"[sec] 已学习并锁定来源 {learned}")
+        else:
+            learned_at = time.time()   # 有效报文刷新"旧来源仍活跃"时间
         # ---- 事件执行 ----
         name = str(ev.get("event") or "")
         if name == "voice_key":

@@ -1,7 +1,8 @@
-# 跨机使用指南（v0.4.2 · 全自动跟随 DeskFlow 焦点）
+# 跨机使用指南（v0.4.5 · 全自动跟随 DeskFlow 焦点）
 
 > 场景：局域网内多台电脑共用一个 AI Passport。**人坐在哪台电脑前，设备语音就落到哪台机**——
 > 由 DeskFlow 的屏幕焦点自动决定，全程零操作：不配对、不切换、不碰托盘。
+> 重启、DHCP 换 IP、换网络（有线↔WiFi）后都不需要重新配置，见 §5。
 
 ---
 
@@ -11,13 +12,20 @@
 |------|------|------|------|
 | 触发直通 | UDP 33334 | A → 焦点机 | 焦点在客户机时，按键事件直发该机的 btrigger 助手本地注入 |
 | 音频流 | UDP 6980 (VBAN) | A → 所有在线机 | 声音推到各机虚拟声卡（不触发录音，多推无副作用） |
-| 在线发现 beacon | UDP 33335 | 各机 → A | 每台跑助手的电脑周期广播 `host/ip/port`，A 机自动维护在线表 |
+| 在线发现 beacon | UDP 33335 | 各机 → A | 每台跑助手的电脑周期广播 `host/ip/port`（**每块网卡各发一份**），A 机自动维护在线表 |
+| 可达性探测 | UDP 33334 | A → 各在线机 | `0x23`+随机数 → B 回 `0x24` 回显；A 据此区分"真通"与"地址已失效" |
 | 焦点感知 | 本地日志 | — | A 机尾随 DeskFlow 日志的 `switch from X to Y` 行，实时知道人在哪台机前 |
 
 - **焦点在 A 机本身** → A 机本地注入（铁律：本机永远可用）。
 - **焦点在某台客户机** → 触发直通该机；该机不在线（30s 无 beacon）或 DeskFlow 未跑 → 兜底本机。
 - **注入方式**：btrigger 用 `keybd_event`（VK 方式）——实测 WorkBuddy 录音键只认 VK 注入，
   扫描码 SendInput 不激活（v0.4.2 定案）。注入前还会自动找回并激活 Agent 窗口。
+
+> 🔴 **寻址铁律（v0.4.5）**：A 机一律用 **UDP 包的来源地址**作为目标 IP，
+> beacon 里自报的 `ip` 只做诊断（托盘里显示成 `自报 x.x.x.x`）。
+> 原因：B 机有多块网卡（有线 + 热点/VPN）时，自报值可能来自另一条根本不通的链路，
+> 而"谁的包能送到我这里"才是唯一可信的路由证据。这也是 sd01 / entree-beacon /
+> network_discovery 等实现的通行做法。
 
 ---
 
@@ -33,7 +41,7 @@
    没装 VB-Cable 先从 vb-audio.com/Cable 安装。
 3. 前台打开 WorkBuddy 或 Trae。完成——这台机从此自动可用。
 
-> 想停掉：任务管理器结束 `AI-Passport-btrigger-v0.4.2.exe`；
+> 想停掉：任务管理器结束 `AI-Passport-btrigger-v0.4.5.exe`；
 > 彻底卸载再删 `shell:startup` 里的 `btrigger_daemon.bat`。
 > 日志：exe 同目录 `btrigger.log`。
 
@@ -41,9 +49,12 @@
 
 ## 3. A 机：零配置
 
-正常双击 `AI-Passport-Voice-v0.4.2.exe` 即可，不需要填任何 IP：
+正常双击 `AI-Passport-Voice-v0.4.5.exe` 即可，不需要填任何 IP：
 
 - 托盘菜单实时显示「跟随： 焦点在 X」与在线电脑列表（纯观测，没有需要点的东西）。
+  在线机一行形如 `B-PC(192.168.110.209 ✓)`：括号里**永远是实际在用的地址**，
+  `✓` 探测通、`✗` 探测不通（已停止推流与路由）、`?` 对端是旧版不应答探测；
+  自报值与实际地址不同时会追加 `自报 x.x.x.x`（排查用，不影响功能）。
 - `voice-config.json` 的 `cross_trigger.target` 与 `vban.target` 都**留空**即自动跟随；
   老用户若曾手填过 IP，清空即回到跟随模式。
 
@@ -57,21 +68,56 @@
 
 ---
 
-## 5. 排错
+## 5. 重启 / 换 IP / 换网络之后（v0.4.5 自愈范围）
+
+**结论：不需要做任何事。** 但要知道它靠什么自愈，出问题才能对症。
+
+| 变化 | 表现 | 自愈机制 |
+|------|------|----------|
+| B 机重启，IP 不变 | 10s 内自动恢复 | beacon 每 2s 一轮；A 机条目 TTL 30s |
+| B 机重启，DHCP 换了 IP（甚至换了网段） | ≤ 30s 后托盘显示新地址并自动推流 | A 机以**包来源地址**为准；B 机每块网卡各发一份 beacon，自报值恒等于源地址 |
+| B 机拔网线改走 WiFi（多网卡并存） | 托盘可能出现两条同主机条目 | 探测通的（`✓`）优先路由与推流；不通的（`✗`）自动停推 |
+| A 机重启，IP 变了 | 按键 ≤ 120s 恢复（带令牌则立即） | B 机学习来的来源白名单可自愈：令牌对即改认，无令牌靠 `LEARN_TTL=120s` |
+| 两侧同时重启 | 重新学习一遍即可，无需人工 | 同上 |
+
+⚠️ **唯一不会自愈的情况**：B 机启动参数里写死了 `--allow <A机IP>`（`setup-bmachine.cmd`
+默认**不写**，是学习模式）。A 机换 IP 后按键会一直被拒，`btrigger.log` 里会有
+`[sec] 丢弃非白名单来源 x.x.x.x —— 若 A 机 IP 已变, 请改 --allow 或留空改用学习模式`。
+处理：把 `--allow` 去掉（推荐），或改成新 IP 后重启 btrigger。
+
+排查顺序（照这个顺序看，别乱猜）：
+
+1. A 机托盘「在线机」：有没有目标机？`✓/✗/?` 是哪个？
+2. A 机 `forwarder.log`：`[beacon] 发现 ... @ <地址>` 里的地址是否与 B 机 `ipconfig` 的
+   **同网段**地址一致？出现 `⚠ 自报 IP ... ≠ 包来源 ...` 属正常（说明自报值不可信，
+   已按来源寻址）。
+3. B 机 `btrigger.log`：有没有 `[sec] 丢弃...`（来源被拒）或根本没收到包（防火墙/不同网段）。
+4. 都正常但不通 → 直接 `ping <A机地址>` / `ping <B机地址>` 互测，再看是否被路由器
+   的 AP 隔离（访客网络）挡住。
+
+---
+
+## 6. 排错
 
 | 现象 | 排查 |
 |------|------|
 | 切到 B 机按键没反应 | ① B 机 `btrigger.exe` 是否在跑（看 `btrigger.log` 有无收到触发）；② 防火墙入站 UDP 33334（重跑 setup）；③ B 机前台是否 WorkBuddy/Trae；④ A/B 是否同网段 |
 | 触发到了但 B 机不录音 | ① B 机是否装 VB-Cable 且输入设备选 CABLE Output；② B 机 Agent 的语音热键是否为 ctrl+d（WorkBuddy）/alt+v（Trae），不同则改 btrigger 启动参数 `--voice-key` |
 | 托盘不显示某台在线机 | 那台机的 btrigger 没跑，或 beacon 被防火墙拦（出站广播默认放行） |
+| 托盘地址与 B 机 `ipconfig` 对不上 | 看 §5：括号里是**实际在用**的地址（包来源），`自报` 后面那个才是 B 机自己报的；若实际地址 `✗` 说明这条链路不通 |
+| A 机重启后只有按键失效、音频正常 | A 机 IP 变了且 B 机锁了 `--allow`，见 §5 末尾 |
 | DeskFlow 没跑时 | 自动兜底本机注入，跨机暂停，不影响单机使用 |
 
 ---
 
-## 6. 给想自己编译的开发者
+## 7. 给想自己编译的开发者
 
-- B 机助手冻结：`windows/build/AI-Passport-btrigger-v0.4.2.spec`（纯标准库，`console=False`）。
+- B 机助手冻结：`windows/build/AI-Passport-btrigger-v0.4.5.spec`（纯标准库，`console=False`）。
 - 发布包打包：`tools/make_release_zip.py`（自动带上 `btrigger/`、setup 脚本、两份 `_internal` 运行时）。
-- beacon 协议：类型字节 `0x22` + JSON `{"role":"btrigger","host","ip","port"}` → `255.255.255.255:33335`。
+- beacon 协议：类型字节 `0x22` + JSON `{"role":"btrigger","host","ip","ips","port"}` → `255.255.255.255:33335`；
+  **每块网卡绑自己的地址各发一份**，故 `ip` 恒等于该包源地址。
+- 探测协议：`0x23` + 2B 随机数 → `0x24` + 同一 2B 回显（单包一问一答，无状态）。
 - 焦点跟随实现：`hotkey_forwarder.py` 的 `_start_deskflow_watch` / `_route_target`；
-  在线表 `_start_beacon_listener`；音频跟随 `_start_vban_follow`。
+  在线表 + 探测 `_start_beacon_listener`；音频跟随 `_start_vban_follow`。
+- 回归测试：`windows/tests/test_cross_machine_addressing.py`（单机可跑，覆盖
+  "自报 IP 不得参与寻址""探测判可达/不可达""B 端自报=源地址""来源白名单自愈"）。

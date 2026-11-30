@@ -24,7 +24,7 @@
 - **自己装**：下载 [Releases](https://github.com/Barrylaiheng/folo-ai-passport-voice-agent/releases)
   的 `AI-Passport-Voice-v*.zip` → 解压 → 装 VB-CABLE → 双击 exe。详见 [快速开始](#快速开始)。
 - **两台电脑共用一枚设备**：人坐在哪台机前，语音就落到哪台机 —— 全自动、零配置，
-  见 [两台电脑联动](#两台电脑联动可选语音跟随-deskflow-焦点全自动)。
+  见 [两台电脑联动](#两台电脑联动可选语音跟随-deskflow-焦点)。
 
 ## 两种工作模式
 
@@ -128,7 +128,7 @@ https://github.com/Barrylaiheng/folo-ai-passport-voice-agent
 2. 在 `apps` 里加一条：`{"title_contains": "应用窗口标题关键词", "exe_contains": "进程名关键词", "voice_key": "它的快捷键"}`
 3. 重启转发器即可。应用识别优先匹配前台窗口标题或进程名（不区分大小写）。
 
-## 两台电脑联动（可选）：语音跟随 DeskFlow 焦点（v0.4.2 起全自动 · v0.4.5 起会自愈）
+## 两台电脑联动（可选）：语音跟随 DeskFlow 焦点
 
 如果你和作者一样有**多台电脑共用一台 Passport**：人坐在哪台电脑前，设备语音就落到哪台机。
 

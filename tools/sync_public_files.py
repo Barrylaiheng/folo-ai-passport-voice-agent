@@ -32,6 +32,7 @@ pending = {
     "tools/make_release_json.py",
     "tools/sync_public_files.py",
     "windows/tests/test_cross_machine_addressing.py",
+    "windows/tests/test_route_name_match.py",
 }
 
 before = set(scope["files"])

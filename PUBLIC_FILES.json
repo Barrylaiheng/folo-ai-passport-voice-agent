@@ -87,6 +87,7 @@
     "windows/tests/test_hotkey_forwarder_unit.py",
     "windows/tests/test_hotkey_release.py",
     "windows/tests/test_recover_dryrun.py",
+    "windows/tests/test_route_name_match.py",
     "windows/tests/test_udp_conflict.py",
     "windows/tests/test_voice_key_version.py",
     "windows/trae_cdp.py",

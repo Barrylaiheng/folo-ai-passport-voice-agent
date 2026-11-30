@@ -1226,8 +1226,16 @@ class Forwarder:
         """方案a: 返回本次触发应去的机器 ip; None = 本机注入。
 
         依据 fwd.focus_screen(DeskFlow 日志尾随实时维护): 焦点=本机屏幕名
-        → None; 焦点=客户机 → 从 beacon 表(discovered, 30s TTL)按 host 查
-        ip; 查不到(未开机/助手没跑/非 Windows 机) → 兜底 None 走本机。
+        → None; 焦点=客户机 → 从 beacon 表(discovered, 30s TTL)按名字查 ip;
+        查不到 → 兜底 None 走本机。
+
+        🔴 名字匹配必须同时认两个字段(2026-11-30 客服机事故):
+          - `screen`: B 机在 DeskFlow 里的**屏幕名**(v0.4.6 起 beacon 携带);
+          - `host`:   B 机在 Windows 里的**计算机名**。
+        两者只有在"默认配置"下才相等 —— 客服机的屏幕名是 `guestservis`、
+        计算机名是 `WIN-20261110IRL`, 于是永远匹配不上, 焦点判定静默失效,
+        按键全落在本机, A 机一个字节都不发给别人(抓包三次零个 0x21)。
+        联调那台能跑纯属巧合: 它的屏幕名恰好等于计算机名。
         """
         screen = str(getattr(self, "focus_screen", "") or "").strip()
         local = socket.gethostname().strip()
@@ -1235,10 +1243,16 @@ class Forwarder:
             return None
         now = time.monotonic()
         cands = []
+        online = []
         for ip, info in (self.discovered or {}).items():
             if now - info.get("last", 0) >= 30:
                 continue
-            if str(info.get("host", "")).strip().lower() != screen.lower():
+            host = str(info.get("host") or "").strip()
+            scr = str(info.get("screen") or "").strip()
+            if host:
+                online.append(f"{host}({ip})")
+            # 屏幕名优先(它是"人看到的那台机"), 计算机名兜底(旧版 B 没有 screen 字段)
+            if screen.lower() not in {s.lower() for s in (scr, host) if s}:
                 continue
             # 同一主机可能有多块网卡(有线/热点/VPN)各报一条: 探测通的优先,
             # 其次取最新 beacon。旧版 B 不应答探测(ok=None), 排序结果与旧版一致。
@@ -1246,7 +1260,14 @@ class Forwarder:
         if cands:
             cands.sort(reverse=True)
             return cands[0][2]
+        # 匹配失败 → 静默兜底是最坏的失败方式(用户只看到"没反应")。
+        # 这里把"焦点屏幕名"和"在线机的所有名字"一起打出来, 让差异一眼可见。
         print(f"[route] 焦点机 {screen} 不在线(30s 内无 beacon), 兜底本机注入")
+        if online:
+            print(f"[route]   在线条目: {', '.join(online)}")
+            print(f"[route]   ⚠ 若焦点屏幕名与上面任何名字都不一致, 就是跨机路由失效的"
+                  f"根因: DeskFlow 屏幕名 ≠ Windows 计算机名(同屏请改 DeskFlow 客户端"
+                  f"的 screen-name, 或用 v0.4.6+ 的 B 机以宣告 screen 名)")
         return None
 
     def press_agent_voice_key(self, action):
@@ -2353,12 +2374,16 @@ def _start_beacon_listener(fwd, port):
                 bport = DEFAULT_BTRIGGER_PORT
             ent = fwd.discovered.get(src)
             if ent is None:
-                ent = {"ok": None, "pong_at": 0.0, "probed": 0.0}
+                ent = {"ok": None, "pong_at": 0.0, "probed": 0.0, "ever": False}
                 fwd.discovered[src] = ent
+                scr = str(info.get("screen") or "")
                 print(f"[beacon] 发现 B 机助手 {host} @ {src}"
+                      + (f" (DeskFlow 屏幕名: {scr})" if scr else
+                         " (未宣告 DeskFlow 屏幕名, 只能按计算机名匹配)")
                       + (f" (自报 {rep}, 以来源地址为准)" if rep and rep != src
                          else ""))
             ent["host"] = host
+            ent["screen"] = str(info.get("screen") or "")
             ent["port"] = bport
             ent["last"] = time.monotonic()
             ent["rep"] = rep or ent.get("rep") or ""

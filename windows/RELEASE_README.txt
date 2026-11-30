@@ -1,4 +1,4 @@
-AI Passport 随身语音 · Agent 模式  v0.4.5
+AI Passport 随身语音 · Agent 模式  v0.4.6
 ========================================
 
 把 FoloToy AI Passport（巴掌大的语音小钥匙）变成 WorkBuddy / Trae 等 AI 应用的无线语音键：
@@ -13,7 +13,7 @@ https://github.com/Barrylaiheng/folo-ai-passport-voice-agent
 
 不想用 AI 也行，自己装就三件事：
 1. 装 VB-CABLE 虚拟声卡（官网 vb-audio.com/Cable，免费，装完必须重启一次电脑）；
-2. 双击本目录的 AI-Passport-Voice-v0.4.5.exe（无窗口，右下角出现托盘图标即成功）；
+2. 双击本目录的 AI-Passport-Voice-v0.4.6.exe（无窗口，右下角出现托盘图标即成功）；
 3. 设备烧「随身语音」固件 → 设备打开「AI语音」→ 点进 WorkBuddy/Trae 聊天框
    → 按住上键说话 → 松开出字 → 下键发送。
 
@@ -21,7 +21,7 @@ https://github.com/Barrylaiheng/folo-ai-passport-voice-agent
 按住设备上键说话 → 松开出字 → 下键发送。
 
 【本目录里有什么】
-- AI-Passport-Voice-v0.4.5.exe   主程序（双击即可运行，无窗口，右下角托盘常驻）
+- AI-Passport-Voice-v0.4.6.exe   主程序（双击即可运行，无窗口，右下角托盘常驻）
 - 给AI的装机清单.md              ★ 给你的 AI 助手看这个（也可以直接看仓库里的 AGENTS.md）
 - voice-config.json              配置（要接别的 AI 应用才需要改）
 - passport-voice.ico             托盘图标
@@ -34,7 +34,7 @@ https://github.com/Barrylaiheng/folo-ai-passport-voice-agent
 然后那台机也要装 VB-CABLE 并把默认麦克风选成 CABLE Output。
 A 机托盘右键「在线机」能看到它。
 
-【本版本 v0.4.5 要点（重启/换网自愈）】
+【本版本 v0.4.6 要点（重启/换网自愈）】
 - 寻址只认「UDP 包来源地址」：B 机有多块网卡（有线 + 热点/VPN）时，它自报的 IP 可能是
   另一条根本不通的链路，旧版会照着它推流，结果音频和按键一起进黑洞且毫无报错。
 - 新增可达性探测：每 5 秒探测一次在线机，曾通现在不通即停止推流与路由，恢复后自动复流。

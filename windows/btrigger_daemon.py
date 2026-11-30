@@ -62,6 +62,43 @@ PONG_TYPE = 0x24              # B→A 应答: [0x24][同一 2B 随机数]
 LEARN_TTL = 120.0             # 学习来的来源 IP 超过这么久无有效报文 → 允许被新来源替换
 
 
+def _deskflow_screen_name():
+    """尽力取本机在 DeskFlow 里的**屏幕名**, 供 beacon 宣告。
+
+    2026-11-30 客服机事故根因: A 机拿"DeskFlow 屏幕名"去匹配 beacon 里的
+    "Windows 计算机名", 两者只有在默认配置下才相等。客服机屏幕名是
+    `guestservis`、计算机名是 `WIN-20261110IRL` → 永远匹配不上 → 焦点判定静默
+    失效 → 按键全在本机注入 → A 机一个 0x21 都不发(抓包三次零包)。
+
+    所以 beacon 必须**同时宣告两个名字**, A 机两个都认:
+      screen = DeskFlow 屏幕名(人看到的那台机)
+      host   = Windows 计算机名
+    读法: DeskFlow 客户端配置里的 screen-name(Synergy/DeskFlow 传统键名)。
+    读不到就返回空串(兼容旧版 A, 只是失去自动匹配能力)。
+    """
+    import glob
+    import re as _re
+    cands = []
+    appdata = os.environ.get("APPDATA", "")
+    if appdata:
+        cands += glob.glob(os.path.join(appdata, "DeskFlow", "*.ini"))
+        cands += glob.glob(os.path.join(appdata, "DeskFlow", "**", "*.ini"),
+                           recursive=True)
+    cands += glob.glob(r"C:\Program Files\DeskFlow\*.ini")
+    cands += glob.glob(r"C:\Program Files (x86)\DeskFlow\*.ini")
+    for p in cands:
+        try:
+            with open(p, "r", encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    m = _re.match(r"\s*(screen-name|screenName|name)\s*=\s*(.+?)\s*$",
+                                  line, _re.I)
+                    if m and m.group(2):
+                        return m.group(2).strip()
+        except Exception:
+            continue
+    return ""
+
+
 def _local_ipv4s():
     """本机全部局域网 IPv4(排除回环, 去重保序)。
 
@@ -488,6 +525,7 @@ def main():
         def _beacon_loop():
             socks = {}
             last_scan = 0.0
+            screen_cache = ("", 0.0)
             while not _beacon_stop.is_set():
                 now = time.monotonic()
                 if now - last_scan > 15:      # 网卡/IP 变了(重启换网)能自愈
@@ -500,10 +538,20 @@ def main():
                     socks = _beacon_socks()
                     vlog(f"[beacon] 广播网卡: "
                          f"{', '.join(k or '(默认)' for k in socks) or '无'}")
+                # DeskFlow 屏幕名读 ini, 缓存 60s 足够(配置很少变)
+                if now - screen_cache[1] > 60:
+                    screen_cache = (_deskflow_screen_name(), now)
+                    if screen_cache[0]:
+                        vlog(f"[beacon] 我的 DeskFlow 屏幕名: {screen_cache[0]}")
+                    else:
+                        vlog("[beacon] 未读到 DeskFlow 屏幕名(客户端配置里没有 "
+                             "screen-name)—— A 机只能按 Windows 计算机名匹配, "
+                             "若你的 DeskFlow 屏幕名与计算机名不同, 跨机路由会失效")
                 for lip, s in list(socks.items()):
                     pkt = (bytes((BEACON_TYPE,))
                            + json.dumps({"role": "btrigger",
                                          "host": socket.gethostname(),
+                                         "screen": screen_cache[0],
                                          "ip": lip or get_local_ip(),
                                          "ips": list(socks),
                                          "port": args.port}).encode("utf-8"))

@@ -21,6 +21,7 @@ tracked = set(
 
 # 本次新增、尚未提交的文件也要进清单(提交后 git ls-files 才会包含它们)
 pending = {
+    ".gitattributes",
     "docs/AI-INSTALL.zh-CN.md",
     "docs/CROSS_MACHINE.zh-CN.md",
     "docs/ISSUES.zh-CN.md",

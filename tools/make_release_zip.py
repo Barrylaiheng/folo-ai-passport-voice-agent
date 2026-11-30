@@ -32,6 +32,12 @@ with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as dst:
     if ai_install.is_file():
         dst.write(ai_install, top + "给AI的装机清单.md")
         print("已写入 给AI的装机清单.md")
+    # 4c) 取最新 release 的脚本(随包也带一份: AI 拿到 zip 后若要更新到最新版,
+    #     同样不用自己猜版本号拼下载链接)。
+    fetch = repo / "tools" / "fetch_release.ps1"
+    if fetch.is_file():
+        dst.write(fetch, top + "取最新发布包.ps1")
+        print("已写入 取最新发布包.ps1")
     # 5) PyInstaller onedir 运行时: 整个 _internal 目录(python311.dll + 全部 .pyd/依赖)。
     #    onedir 模式下 exe 只是引导器, 真解释器与依赖全在 _internal; 漏打会导致
     #    "Failed to load Python DLL ... _internal\python311.dll 找不到指定的模块"。

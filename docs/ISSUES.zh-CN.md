@@ -251,3 +251,39 @@ Windows 命令行参数走本地代码页（cp936/GBK），中文被按 GBK 解�
 - [ ] 内容进文件、参数只放 ASCII 路径 —— 这条能挡掉大部分编码事故
 - [ ] **提交信息一律 `git commit -F <UTF-8 文件>`**，不要用 `-m "中文"`
 - [ ] 已经推出去的乱码提交，用 `--amend -F` + `--force-with-lease` 修，别留历史
+
+---
+
+## 9. PowerShell 脚本不带 BOM → 中文乱码 + 语法报错
+
+**日期**：2026-11-30 ｜ **影响**：AI 要用的取包脚本第一次跑直接崩
+
+### 现象
+
+`powershell -File tools\fetch_release.ps1` 报了一堆看不懂的错：
+
+```
+语句块或类型定义中缺少右“}”。
+... 下载 $($asset.name) ($([math]::Round($asset.size / 1MB, 1)) MB) ...
+表达式或语句中包含意外的标记“)”。
+```
+
+### 根因
+
+**Windows PowerShell 5.1 读取无 BOM 的 .ps1 时，按本地 ANSI 代码页（中文机 = GBK）解码**，
+UTF-8 的中文被误解成乱码；乱码里某些字节破坏了引号配对，于是报"缺少右 }"这种
+**完全指不到真正问题的**语法错误。PowerShell 只有看到 **BOM** 才会按 UTF-8 解析。
+
+### 修复
+
+- 写 .ps1 时带 **UTF-8 BOM**（仓库里沉淀了 `tools/add_bom.py` 统一补）；
+- 加 `.gitattributes`：`*.ps1 / *.cmd / *.bat` 强制 CRLF（cmd 的 label/goto 对 LF 不可靠）；
+- 顺带：`$ProgressPreference = 'SilentlyContinue'` 关掉 `Invoke-WebRequest` /
+  `Expand-Archive` 的进度条，否则一次下载能刷几百行，把 AI 要读的关键信息全埋掉。
+
+### 防复发检查项
+
+- [ ] **凡是给 AI 直接执行的 .ps1，一律带 BOM**（Windows PowerShell 5.1 专属坑）
+- [ ] 脚本里不要用 emoji（GBK 控制台会显示成 `?`），用 `[OK]` 这种纯文本标记
+- [ ] 长时间网络操作前先设 `$ProgressPreference = 'SilentlyContinue'`
+- [ ] **给 AI 的脚本必须自己先跑一遍**再交付 —— 这次就是"写了就发"，第一次跑就崩

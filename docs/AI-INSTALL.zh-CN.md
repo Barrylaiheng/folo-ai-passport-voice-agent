@@ -72,6 +72,13 @@ FoloToy AI Passport（巴掌大的语音小钥匙）通过 **WiFi UDP** 把声�
 
 ### A-1 确认目录与程序 【AI 做】
 
+> 如果你还没拿到安装包（用户只给了仓库地址）：先跑仓库里的取包脚本，
+> 它会自动取**最新** release 并解压：
+> ```powershell
+> powershell -ExecutionPolicy Bypass -File tools\fetch_release.ps1 -Target voice -Dir D:\AI-Passport
+> ```
+> （`-Target btrigger` 取 B 机助手；`-Target all` 两个都要。脚本会打印程序路径与清单路径。）
+
 ```powershell
 $dir = '<解压目录>'   # 用户给的实际路径
 Get-ChildItem $dir | Select-Object Name, Length

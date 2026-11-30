@@ -40,4 +40,8 @@ with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as dst:
     if ai_install.is_file():
         dst.write(ai_install, top + "给AI的装机清单.md")
         print("已写入 给AI的装机清单.md")
+    fetch = repo / "tools" / "fetch_release.ps1"
+    if fetch.is_file():
+        dst.write(fetch, top + "取最新发布包.ps1")
+        print("已写入 取最新发布包.ps1")
 print(f"OK: {out} (额外 {n} 个文件)")

@@ -1,0 +1,8 @@
+# Windows 脚本必须 CRLF: cmd 对 LF 的 label/goto 处理不可靠, ps1 也按 Windows 惯例走 CRLF
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+# 纯文本文档保持 LF
+*.md text eol=lf
+*.py text eol=lf
+*.json text eol=lf

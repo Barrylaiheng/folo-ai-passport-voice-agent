@@ -25,6 +25,8 @@ pending = {
     "docs/CROSS_MACHINE.zh-CN.md",
     "docs/ISSUES.zh-CN.md",
     "docs/STATUS-v0.4.5-zh-CN.md",
+    "tools/add_bom.py",
+    "tools/fetch_release.ps1",
     "tools/make_btrigger_zip.py",
     "tools/make_release_json.py",
     "tools/sync_public_files.py",

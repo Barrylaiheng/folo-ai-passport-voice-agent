@@ -19,15 +19,26 @@ https://github.com/Barrylaiheng/folo-ai-passport-voice-agent
 | "我要改键位 / 接新应用 / 看源码" | **源码路线** | 本文件 + [docs/QUICKSTART.zh-CN.md](docs/QUICKSTART.zh-CN.md) | 是（3.10+） |
 | "另一台电脑也想跟着用"（B 机） | **B 机路线** | [docs/AI-INSTALL.zh-CN.md](docs/AI-INSTALL.zh-CN.md) §3 | 否 |
 
-### zip 路线的下载直链（自己去下，别让用户到处找）
+### zip 路线的取包方式：跑仓库里的脚本，别自己拼链接
 
-```text
-主程序    https://github.com/Barrylaiheng/folo-ai-passport-voice-agent/releases/download/v0.4.5/AI-Passport-Voice-v0.4.5.zip
-B 机助手  https://github.com/Barrylaiheng/folo-ai-passport-voice-agent/releases/download/v0.4.5/AI-Passport-btrigger-v0.4.5.zip
+用户给的是**仓库地址**，你 clone 下来之后，**不要自己猜版本号去拼
+`releases/download/vX.Y.Z/...`**（猜错就下到旧版或 404）。仓库里备好了取包脚本：
+
+```powershell
+# 取"最新 release"的包并解压（自动认版本、自动解压、自动打印程序与清单路径）
+powershell -ExecutionPolicy Bypass -File tools\fetch_release.ps1 -Target voice    -Dir D:\AI-Passport
+powershell -ExecutionPolicy Bypass -File tools\fetch_release.ps1 -Target btrigger -Dir D:\AI-Passport
+powershell -ExecutionPolicy Bypass -File tools\fetch_release.ps1 -Target all      -Dir D:\AI-Passport
 ```
 
-版本号以 Releases 页为准；**每个 zip 顶层都自带一份《给AI的装机清单.md》**，解压后先读它。
-用户不方便联网下载时，替代来源是资料库「AI Passport」目录。
+- `-Target voice` = 主程序，`-Target btrigger` = B 机助手，`-Target all` = 两个都要；
+- 脚本零依赖（Windows PowerShell 5.1 自带），需要能访问 `api.github.com` 与
+  `objects.githubusercontent.com`（GitHub 资产 CDN）；
+- 匿名调用 GitHub API 限 60 次/小时/IP，被限流时设 `GITHUB_TOKEN` 环境变量再跑；
+- 跑完它会打印「程序路径」和「装机清单路径」——**下一步就是读那份清单**。
+
+脚本跑不了时（网络受限等），兜底是手动打开 Releases 页下载：
+<https://github.com/Barrylaiheng/folo-ai-passport-voice-agent/releases>
 
 ### 三条铁律（zip 路线与源码路线通用）
 

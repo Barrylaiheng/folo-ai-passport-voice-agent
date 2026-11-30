@@ -17,10 +17,13 @@
 
 ## 30 秒看懂
 
-- **普通用户**：到 [Releases](https://github.com/Barrylaiheng/folo-ai-passport-voice-agent/releases) 下载最新
-  `AI-Passport-Voice-v*.zip` → 解压 → 装 VB-CABLE → **双击 exe**（无窗口，右下角托盘常驻）
-  → 按住设备上键说话 → 松开出字 → 按下键发送。以后每天就是双击这一个图标。
-- **开发者**：跑源码、改代码、自行编译，见 [开发与源码运行](docs/DEVELOPMENT.zh-CN.md)。
+- **推荐**：下载 [Releases](https://github.com/Barrylaiheng/folo-ai-passport-voice-agent/releases)
+  里的 `AI-Passport-Voice-v*.zip` → 解压 → **把里面的东西和一段提示词交给你的 AI 助手**
+  （WorkBuddy / Claude Code / Codex / Cursor 都行）→ 它帮你把 VB-CABLE、虚拟麦克风、
+  防火墙、自启、配置全搞定 → 之后每天就是**双击托盘图标**（无窗口）→ 按住设备上键说话。
+  提示词现成的，见 [「让 AI 帮你装」](#让-ai-帮你装推荐路线)。
+- **会折腾也可以自己装**：解压 → 装 VB-CABLE → 双击 exe → 装设备端固件。
+  详见 [快速开始](#快速开始)。
 - **两台电脑共用一枚设备**：人坐在哪台机前，语音就落到哪台机 —— 全自动、零配置，
   见 [两台电脑联动](#两台电脑联动可选语音跟随-deskflow-焦点全自动)。
 
@@ -47,25 +50,51 @@ Agent 模式的核心能力（这也是本项目的架构卖点）：
 
 ## 快速开始
 
-### 路线 A · 普通用户（下载即用，约 10 分钟）
+### 路线 A · 让 AI 帮你装（推荐 · 最省事）
 
-1. 安装 VB-CABLE（官网下载，装完**重启一次**电脑）；
-2. 到 [Releases](https://github.com/Barrylaiheng/folo-ai-passport-voice-agent/releases) 下载最新的
-   `AI-Passport-Voice-v*.zip`，解压到固定目录（例如 `D:\AI-Passport\`）；
-3. **双击 `AI-Passport-Voice-v*.exe`** —— 不弹任何窗口，右下角出现托盘图标即成功；
-4. 设备打开「AI语音」→ 点进 WorkBuddy/Trae 聊天框 → 按住上键说话 → 松开出字 → 下键发送。
+把下面三样东西交给你的 AI 助手，它会把整套装完并逐项验收：
 
-> - 托盘图标右键可看状态、打开日志、退出；可把它拖到桌面，或放进「启动」文件夹实现开机自启。
-> - 发布 zip 里的 `btrigger/` 子目录是给**另一台电脑**用的，见「两台电脑联动」。
+1. **这个仓库的 zip**（[Releases](https://github.com/Barrylaiheng/folo-ai-passport-voice-agent/releases)
+   的 `AI-Passport-Voice-v*.zip`），解压到一个固定目录（例如 `D:\AI-Passport\`）；
+2. 仓库里的 **[给AI的装机清单.md](docs/AI-INSTALL.zh-CN.md)**（随 zip 一起解压出来，也可在 GitHub 上直接看）；
+3. 下面这段提示词（可直接复制给 AI）：
 
-### 路线 B · 开发者（跑源码，约 10 分钟）
+   ```text
+   我要用 AI Passport 随身语音功能，电脑端已经下载好了：
+   <把 AI-Passport-Voice-vX.Y.Z.zip 的解压目录路径填这里>
+   请先读 <解压目录>/给AI的装机清单.md，然后照着它一步步帮我装：
+   ① 能自动做的你直接做（VB-CABLE 下载与安装、默认麦克风切换、防火墙放行、
+      登录自启、voice-config 配置、诊断与自检）；
+   ② 需要我物理操作的（装驱动时点"下一步"、装完重启电脑、设备端固件烧录、
+      最终出字验收），请停下来明确告诉我"该做什么、怎么确认做成了"，
+      不要替我假设已经完成；
+   ③ 每做完一项就用清单里给的方式验证一次，并如实报告结果；
+   ④ 不要把这段语音上传到任何云端，不要引入录音留存。
+   装完告诉我：托盘图标是否出现、设备是否上线、按住上键能否出字。
+   ```
+
+> AI 装完后的日常 = 双击托盘图标（无窗口，右下角常驻）→ 按住设备上键说话 → 松开出字 → 下键发送。
+> 装的过程中**只有三步必须你亲手做**：装驱动时点"下一步"、装完重启一次、设备端固件烧录。
+
+### 路线 B · 自己装（约 10 分钟）
 
 ```text
-1. 安装 VB-CABLE（官网下载，装完重启一次电脑）
-2. 双击 windows/install.cmd                 ← 自动装好运行环境
-3. 双击 windows/start-agent-tray.cmd        ← 启动（无任何窗口，右下角出现托盘小图标）
-4. 双击 windows/create-desktop-shortcut.cmd ← 生成桌面图标（只需一次）
-5. 设备打开「AI语音」→ 点进 WorkBuddy/Trae 聊天框 → 按住上键说话 → 松开出字 → 下键发送
+1. 安装 VB-CABLE（vb-audio.com/Cable，装完重启一次电脑）
+2. 解压 AI-Passport-Voice-vX.Y.Z.zip 到固定目录
+3. 双击 AI-Passport-Voice-vX.Y.Z.exe      ← 无窗口，右下角出现托盘图标即成功
+4. Windows 防火墙询问是否放行 UDP 33333 → 选"允许访问"（专用网络）
+5. 设备端：烧「随身语音」固件 → 设备打开「AI语音」→ 点进 WorkBuddy/Trae 聊天框
+   → 按住上键说话 → 松开出字 → 下键发送
+```
+
+发布 zip 里的 `btrigger/` 子目录是给**另一台电脑**用的，见「两台电脑联动」。
+
+### 路线 C · 开发者（跑源码）
+
+```text
+1. 双击 windows/install.cmd                 ← 自动装好运行环境
+2. 双击 windows/start-agent-tray.cmd        ← 启动（无任何窗口，右下角出现托盘小图标）
+3. 双击 windows/create-desktop-shortcut.cmd ← 生成桌面图标（只需一次）
 ```
 
 首次验收建议先在记事本或 WorkBuddy 里试，不要在重要聊天窗口直接测试。
@@ -136,7 +165,25 @@ Agent 模式的核心能力（这也是本项目的架构卖点）：
 
 ## 让本地 AI 帮你部署
 
-这个项目就是作者用 **WorkBuddy** 部署和开发的，配置工作完全可以交给本地 AI 做：仓库根目录的 [AGENTS.md](AGENTS.md) 是写给 AI 的部署手册，主流 AI 编码工具（WorkBuddy、Claude Code、Codex 等）会自动读取并按步骤执行。克隆本仓库后，在仓库目录里对 AI 说——
+这个项目就是作者用 **WorkBuddy** 部署和开发的，装机这件事完全可以交给本地 AI 做。
+有两种给法，**选一种就行**：
+
+### 给法 1 · 给他 zip（推荐，普通用户）
+
+下载 `AI-Passport-Voice-v*.zip` 解压后，目录里有一份 **`给AI的装机清单.md`**（随包附带），
+把它和下面这段话一起发给 AI（WorkBuddy / Claude Code / Codex / Cursor 都行）：
+
+> 先读 `<解压目录>/给AI的装机清单.md`，照着它一步步帮我装 AI Passport 随身语音电脑端。
+> 能自动做的你直接做；需要我动手的（装驱动点下一步、装完重启、设备端烧录、按住上键说话验收）
+> 请停下来明确告诉我怎么做、怎么确认，不要替我假设已经完成。每做完一项用清单给的方式验一次并如实汇报。
+
+清单里已经写好了：装 VB-CABLE、校验声卡、切默认麦克风、启动程序、放行防火墙、注册开机自启、
+设备端固件引导、验收表、以及**完工汇报模板**。
+
+### 给法 2 · 给他仓库（要改源码/接新应用时）
+
+克隆本仓库后，在仓库目录里对 AI 说 —— 根目录的 [AGENTS.md](AGENTS.md) 是写给 AI 的部署手册，
+主流 AI 编码工具会自动读取并按步骤执行：
 
 > 先阅读 README.md 和 AGENTS.md。只帮我配置随身语音电脑端，不要重建或公开整机源码。依次执行：① 运行 windows\install.cmd 装依赖并核对 VB-CABLE 两端、UDP 33333 和快捷键；② 复制 voice-config.example.json 为 voice-config.json，按我要接入的 AI 应用改 apps 列表；③ 跑 diagnose.cmd 自检；④ 最后让我在记事本亲自说话，确认松手结束、文字出现、下键换行。未实际验证的环节明确说明，不要自动把环境声音发到云端。
 

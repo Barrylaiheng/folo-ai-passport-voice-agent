@@ -1,0 +1,205 @@
+# 给 AI 助手的装机清单（AI Passport 随身语音 · 电脑端）
+
+> 这份清单是写给 AI 助手看的（WorkBuddy / Claude Code / Codex / Cursor 等）。
+> 用户已经把发布包解压好了（目录里能看到 `AI-Passport-Voice-vX.Y.Z.exe`）。
+> **请逐项执行、逐项验证、逐项如实汇报**，不要替用户假设任何一步已经完成。
+
+---
+
+## 0. 三条铁律
+
+1. **不假装完成**：需要用户物理操作（点"下一步"、重启电脑、烧录固件、按住设备键说话）的步骤，
+   停下来明确告诉他「现在请做这一步 → 做完怎么确认」，并**等待他的反馈**再继续。
+2. **不碰云端**：本项目的语音**不过云端**，转写由目标 AI 应用（WorkBuddy / Trae）自己做。
+   不要安装录音软件、不要上传录音、不要加任何"云端 ASR"。
+3. **不擅自改配置**：改 `voice-config.json` 前先备份；只改用户明确要接的应用。
+
+### 每一步都有三种标注
+
+| 标注 | 含义 |
+| --- | --- |
+| 【AI 做】 | 你可以直接用命令完成 |
+| 【引导】 | 你给操作步骤，用户点一下（需要 GUI 或用户确认） |
+| 【必须用户】 | 只能用户本人操作（装驱动 / 重启 / 烧录 / 说话验收） |
+
+---
+
+## 1. 先搞清楚这是什么
+
+FoloToy AI Passport（巴掌大的语音小钥匙）通过 **WiFi UDP** 把声音送到电脑；
+电脑端程序把这段声音写进虚拟声卡，WorkBuddy / Trae 再用自己的语音功能录下并转写。
+**电脑端不做语音识别**，所以没有账号、没有 API key、没有云服务。
+
+用户想要的效果：光标在 WorkBuddy 或 Trae 的聊天框里 → **按住设备上键说话 → 松开出字 → 下键发送**。
+
+需要两样外部东西：
+- **VB-CABLE**（虚拟声卡，免费下载，闭源第三方软件，**不得捆绑分发**，只能引导用户从官网下载）；
+- **设备端「随身语音」固件**（FoloToy 官方提供，本项目不含固件）。
+
+---
+
+## 2. A 机（接设备的那台电脑）装机步骤
+
+### A-1 确认目录与程序 【AI 做】
+
+```powershell
+$dir = '<解压目录>'   # 用户给的实际路径
+Get-ChildItem $dir | Select-Object Name, Length
+```
+
+应看到 `AI-Passport-Voice-vX.Y.Z.exe`、`_internal\`、`voice-config.json`。
+**用户用的是 zip 版，不要去装 Python、不要跑 `install.cmd`。**
+
+### A-2 安装 VB-CABLE（虚拟声卡）【引导 + 必须用户】
+
+VB-CABLE 是闭源第三方软件，**不能打包进安装程序**，必须让用户自己去官网下载：
+
+1. 打开 <https://vb-audio.com/Cable/> → 下载 `VBCABLE_Driver_Pack45.zip`（免费 Donationware）；
+2. 解压后右键 `VBCABLE_Setup_x64.exe` → **以管理员身份运行** → 一路"下一步"；
+3. **必须重启电脑**（驱动要重启才注册音频端点）。
+
+> 安装过程有多个下一步按钮，**AI 无法代替用户点击**，请引导并等待。
+> 安装完请用户回复"装好了"，你再继续 A-3。
+
+### A-3 校验声卡是否装好 【AI 做】
+
+```powershell
+& "$dir\AI-Passport-Voice-vX.Y.Z.exe" --list-devices
+```
+
+输出里应能看到 **`CABLE Input`**（本机播放端，写入声音用）与 **`CABLE Output`**（系统麦克风端）。
+**没有 CABLE Output = 没装成功或没重启**，此时不要往下走。
+
+### A-4 把系统默认麦克风切到 CABLE Output 【引导】
+
+- 设置 → 系统 → 声音 → 输入 → 选 **CABLE Output (VB-Audio Virtual Cable)**；
+- 安装驱动**不会**自动改这一项，这是最容易漏的一步。
+
+### A-5 启动程序 【AI 做】
+
+```powershell
+Start-Process -FilePath "$dir\AI-Passport-Voice-vX.Y.Z.exe"
+```
+
+- 不弹窗口，右下角托盘出现小图标 = 起来了；
+- 日志在同目录 `forwarder.log`（托盘右键"打开日志"也能看）；
+- 首次运行 Windows 会弹防火墙询问（UDP 33333），让用户点**"允许访问"（专用网络）**。
+
+**如果防火墙那一关用户点了"取消"**，你用管理员权限补上：
+
+```powershell
+Start-Process powershell -Verb RunAs -ArgumentList '-NoProfile','-Command',
+  'netsh advfirewall firewall add rule name="AI Passport voice" dir=in action=allow protocol=UDP localport=33333'
+```
+
+### A-6 开机自启 【AI 做】
+
+放进"启动"文件夹即可（用户级，无需管理员）：
+
+```powershell
+$startup = [Environment]::GetFolderPath('Startup')
+$lnk = (New-Object -ComObject WScript.Shell).CreateShortcut("$startup\AI Passport.lnk")
+$lnk.TargetPath = "$dir\AI-Passport-Voice-vX.Y.Z.exe"
+$lnk.WorkingDirectory = $dir
+$lnk.Save()
+```
+
+### A-7 安全软件提前打招呼 【引导】
+
+本程序会装**全局键盘钩子**并用 **SendInput 模拟按键** → 火绒 / 360 / 电脑管家等
+可能判定为键盘记录器并**周期性强杀进程**（表现为"程序刚起来就没了、托盘消失、无报错"）。
+
+请用户把 `python.exe`（如涉及源码版）与**本程序所在目录**加入安全软件的信任区/排除项。
+治本方案是给 exe 做代码签名（本项目尚未签名，属已知限制）。
+
+### A-8 设备端：固件与配网 【必须用户】
+
+1. 固件：官网玩法页 <https://ai-passport.folotoy.cn/plays/438/> → 下载「随身语音」固件 →
+   用设备配套烧录工具烧进设备（**AI 无法代做，必须用户本人**）；
+2. 设备连上与电脑**同一个 2.4GHz WiFi**（USB 线只用于充电/烧录，不传语音）；
+3. 设备上打开「AI语音」App。
+
+### A-9 验收（最关键，AI 不能代替）【引导 + 必须用户】
+
+按顺序做，每步都要求用户回报结果：
+
+| # | 动作 | 期望 | AI 怎么核对 |
+| --- | --- | --- | --- |
+| 1 | 看 `forwarder.log` | 出现 `[udp] 发现设备 <IP>:33333` 与 `[evt] 设备上线(device.hello)` | 读日志确认 |
+| 2 | 点开 WorkBuddy/Trae 的聊天框，**按住设备上键说话 3~5 秒再松开** | 应用开始录音，松开后文字进输入框 | 用户口头确认；日志里应出现 `[evt] 设备开始说话` 与 `[audio] 已收到设备首个音频块` |
+| 3 | 按设备下键 | 文字被发送 | 用户确认 |
+| 4 | 记事本里再测一次 | 出字 + 回车换行 | 用户确认 |
+
+> 第 2 步没出字，先看日志有没有 `[audio] 已收到设备首个音频块`：
+> **没有** = 声音没进电脑（查 VB-CABLE、默认麦克风、设备 WiFi）；
+> **有但应用没反应** = 按键注入没生效（查应用是否在 `voice-config.json` 的 `apps` 里、热键是否被应用改过）。
+
+---
+
+## 3. B 机（另一台电脑，想跟着用时再装）【AI 做为主】
+
+B 机**不接设备**，只做两件事：接收 A 机直通过来的按键、在本机注入；接收 A 机推过来的语音。
+
+1. 解压同一份 zip，进 `btrigger/` 子目录；
+2. **右键 `setup-bmachine.cmd` → 以管理员身份运行**（一步做完：放行防火墙 UDP 33334 +
+   注册登录自启 + 结束残留旧进程 + **立即启动助手**）；
+   若无法右键，可用提权命令：
+   ```powershell
+   Start-Process -FilePath "<btrigger目录>\setup-bmachine.cmd" -Verb RunAs -Wait
+   ```
+3. 验收：`btrigger.log` 末尾应出现 `[beacon] 广播网卡: 192.168.x.x`（每块网卡一行）；
+4. B 机也要装 **VB-CABLE**（A 机推的是网络音频包，B 机需要虚拟声卡把它变成麦克风），
+   并把系统默认麦克风切到 **CABLE Output**；
+5. B 机前台打开 WorkBuddy 或 Trae。
+
+A 机侧的确认：托盘右键 →「在线机」应出现 `B-PC(192.168.x.x ?)`；
+B 机升级到 v0.4.5 后 `?` 会变成 `✓`（`?` = 对端旧版，不应答探测，**不是故障**）。
+
+**跨机前提**：A、B 两台要能互相访问（同一局域网、路由器没开 AP 隔离）。
+
+---
+
+## 4. 完工汇报模板（照这个格式给用户）
+
+```text
+✅ 已完成
+- VB-CABLE：已装 / 未装（原因：…）      验证：CABLE Input / CABLE Output 都能列出
+- 默认麦克风：已切到 CABLE Output / 未切
+- 程序：已启动，托盘图标在右下角 / 未启动（原因：…）
+- 防火墙 UDP 33333：已放行 / 未放行
+- 开机自启：已配置（启动文件夹快捷方式）/ 未配置
+- 设备：已上线 <IP> / 未上线（原因：…）
+- 最终验收：按住上键出字 ✅ / ❌（卡在：…）
+
+⚠️ 需要你亲手做的
+1. （例如）重启一次电脑让声卡生效 —— 重启后再回来跟我说一声，我接着验
+2. （例如）设备端固件烧录 —— 官方页面 <链接>
+
+📌 日常怎么用
+双击托盘图标启动（或已设开机自启）→ 光标停在 WorkBuddy/Trae 聊天框 →
+按住设备上键说话 → 松开出字 → 下键发送。
+```
+
+---
+
+## 5. 卡点速查表
+
+| 症状 | 最可能原因 | 处理 |
+| --- | --- | --- |
+| 程序起来几秒就没了、托盘消失、无报错 | 安全软件强杀（钩子+SendInput 特征） | 加信任区/排除项；见 A-7 |
+| 托盘有图标但按上键没反应 | 设备没上线 / 应用不在 `apps` 里 / 热键被改 | 看日志有没有"发现设备"；核对 `voice-config.json` |
+| 设备上线了但没声音 | 声音没进电脑 | VB-CABLE 未装/未重启；默认麦克风没切 CABLE Output |
+| 应用在录音但不出字 | 转写服务或输入框焦点 | 看日志有没有"已收到设备首个音频块"；先在记事本测 |
+| 下键不回车 | 输入框失焦 | 点一下聊天框再按 |
+| 装了 VB-CABLE 但 `--list-devices` 没有 CABLE | 没重启 / 装错位数 | 重启；x64 系统装 VBCABLE_Setup_x64 |
+| 另一台电脑 ping 得通但跨机没反应 | B 机助手没在跑 | B 机 `btrigger.log` 查 `[beacon] 广播网卡`，没有就重跑 `setup-bmachine.cmd` |
+| 托盘里的 B 机 IP 和对方 `ipconfig` 对不上 | 对方多网卡，自报地址不可信 | 以托盘括号里的地址为准（v0.4.5 起按包来源地址寻址） |
+
+---
+
+## 6. 参考文档（AI 可自行阅读以获取细节）
+
+- 详细教程：`docs/QUICKSTART.zh-CN.md`（含固件烧录、VB-CABLE 图文步骤、输入法模式）
+- 故障排查：`docs/TROUBLESHOOTING.zh-CN.md`
+- 跨机方案：`docs/CROSS_MACHINE.zh-CN.md`（含重启/换网自愈范围与排错四步）
+- 历史踩坑与根因：`docs/ISSUES.zh-CN.md`（改代码前必看）

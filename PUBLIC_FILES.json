@@ -38,6 +38,7 @@
     "device/main/apps/voice/ui_pixel_math.h",
     "device/tests/test_ui_pixel_math.c",
     "device/tests/test_voice_remote.c",
+    "docs/AI-INSTALL.zh-CN.md",
     "docs/CODEX_SETUP.zh-CN.md",
     "docs/CROSS_MACHINE.zh-CN.md",
     "docs/DEVELOPMENT.zh-CN.md",

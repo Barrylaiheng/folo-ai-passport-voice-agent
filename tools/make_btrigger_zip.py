@@ -34,4 +34,10 @@ with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as dst:
     dst.write(repo / "windows" / "voice-config.example.json",
               top + "voice-config.json")
     dst.write(repo / "windows" / "setup-bmachine.cmd", top + "setup-bmachine.cmd")
+    # 随包给一份装机清单: B 机用户手里的 AI 助手同样需要上下文(否则只会让用户
+    # 右键跑脚本, 不会检查 VB-CABLE/默认麦克风/验收)。文件名中文, 一眼可辨。
+    ai_install = repo / "docs" / "AI-INSTALL.zh-CN.md"
+    if ai_install.is_file():
+        dst.write(ai_install, top + "给AI的装机清单.md")
+        print("已写入 给AI的装机清单.md")
 print(f"OK: {out} (额外 {n} 个文件)")

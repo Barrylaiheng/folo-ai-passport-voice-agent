@@ -25,6 +25,13 @@ with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as dst:
     if readme.is_file():
         dst.write(readme, top + "README.txt")
         print("已写入 README.txt")
+    # 4b) 给 AI 的装机清单(2026-11-30 路线决策: 普通用户走「把 zip 交给 AI 装」)
+    #     zip 里原本只有 exe, 用户手里的 AI 助手拿不到任何上下文 → 必须随包带清单。
+    #     文件名用中文「给AI的装机清单.md」, 让用户一眼知道该把它喂给 AI。
+    ai_install = repo / "docs" / "AI-INSTALL.zh-CN.md"
+    if ai_install.is_file():
+        dst.write(ai_install, top + "给AI的装机清单.md")
+        print("已写入 给AI的装机清单.md")
     # 5) PyInstaller onedir 运行时: 整个 _internal 目录(python311.dll + 全部 .pyd/依赖)。
     #    onedir 模式下 exe 只是引导器, 真解释器与依赖全在 _internal; 漏打会导致
     #    "Failed to load Python DLL ... _internal\python311.dll 找不到指定的模块"。

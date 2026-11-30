@@ -17,13 +17,12 @@
 
 ## 30 秒看懂
 
-- **推荐**：下载 [Releases](https://github.com/Barrylaiheng/folo-ai-passport-voice-agent/releases)
-  里的 `AI-Passport-Voice-v*.zip` → 解压 → **把里面的东西和一段提示词交给你的 AI 助手**
-  （WorkBuddy / Claude Code / Codex / Cursor 都行）→ 它帮你把 VB-CABLE、虚拟麦克风、
-  防火墙、自启、配置全搞定 → 之后每天就是**双击托盘图标**（无窗口）→ 按住设备上键说话。
-  提示词现成的，见 [「让 AI 帮你装」](#让-ai-帮你装推荐路线)。
-- **会折腾也可以自己装**：解压 → 装 VB-CABLE → 双击 exe → 装设备端固件。
-  详见 [快速开始](#快速开始)。
+- **推荐**：把这个仓库地址给 AI 助手（WorkBuddy / Claude Code / Codex / Cursor 都行）——
+  **https://github.com/Barrylaiheng/folo-ai-passport-voice-agent**
+  它会读仓库里的 `AGENTS.md`，自己判断你要"用"还是要"改"，然后带你一步步装完。
+  装完之后每天就是**双击托盘图标**（无窗口）→ 按住设备上键说话 → 松开出字 → 下键发送。
+- **自己装**：下载 [Releases](https://github.com/Barrylaiheng/folo-ai-passport-voice-agent/releases)
+  的 `AI-Passport-Voice-v*.zip` → 解压 → 装 VB-CABLE → 双击 exe。详见 [快速开始](#快速开始)。
 - **两台电脑共用一枚设备**：人坐在哪台机前，语音就落到哪台机 —— 全自动、零配置，
   见 [两台电脑联动](#两台电脑联动可选语音跟随-deskflow-焦点全自动)。
 
@@ -50,31 +49,23 @@ Agent 模式的核心能力（这也是本项目的架构卖点）：
 
 ## 快速开始
 
-### 路线 A · 让 AI 帮你装（推荐 · 最省事）
+### 路线 A · 给 AI 一个仓库地址（推荐 · 最省事）
 
-把下面三样东西交给你的 AI 助手，它会把整套装完并逐项验收：
+**只需要一个地址**：
 
-1. **这个仓库的 zip**（[Releases](https://github.com/Barrylaiheng/folo-ai-passport-voice-agent/releases)
-   的 `AI-Passport-Voice-v*.zip`），解压到一个固定目录（例如 `D:\AI-Passport\`）；
-2. 仓库里的 **[给AI的装机清单.md](docs/AI-INSTALL.zh-CN.md)**（随 zip 一起解压出来，也可在 GitHub 上直接看）；
-3. 下面这段提示词（可直接复制给 AI）：
+```text
+https://github.com/Barrylaiheng/folo-ai-passport-voice-agent
+```
 
-   ```text
-   我要用 AI Passport 随身语音功能，电脑端已经下载好了：
-   <把 AI-Passport-Voice-vX.Y.Z.zip 的解压目录路径填这里>
-   请先读 <解压目录>/给AI的装机清单.md，然后照着它一步步帮我装：
-   ① 能自动做的你直接做（VB-CABLE 下载与安装、默认麦克风切换、防火墙放行、
-      登录自启、voice-config 配置、诊断与自检）；
-   ② 需要我物理操作的（装驱动时点"下一步"、装完重启电脑、设备端固件烧录、
-      最终出字验收），请停下来明确告诉我"该做什么、怎么确认做成了"，
-      不要替我假设已经完成；
-   ③ 每做完一项就用清单里给的方式验证一次，并如实报告结果；
-   ④ 不要把这段语音上传到任何云端，不要引入录音留存。
-   装完告诉我：托盘图标是否出现、设备是否上线、按住上键能否出字。
-   ```
+把它给 AI 助手（WorkBuddy / Claude Code / Codex / Cursor 都行），让它 clone 这个仓库。
+仓库根目录的 **`AGENTS.md`** 就是写给 AI 的操作手册（多数工具会自动读取），它会：
 
-> AI 装完后的日常 = 双击托盘图标（无窗口，右下角常驻）→ 按住设备上键说话 → 松开出字 → 下键发送。
-> 装的过程中**只有三步必须你亲手做**：装驱动时点"下一步"、装完重启一次、设备端固件烧录。
+1. 看你想要的是"直接用"还是"改配置"，选对应路线（zip 路线 / 源码路线 / B 机路线）；
+2. 自己下载对应的发布包、装 VB-CABLE、切默认麦克风、放行防火墙、配开机自启、引导设备端固件；
+3. 每做完一项就验证一次，最后按清单里的**完工汇报模板**向你汇报。
+
+> 装的过程中**只有三步必须你亲手做**：装驱动时点"下一步"、装完重启一次电脑、设备端固件烧录。
+> 清单全在 [docs/AI-INSTALL.zh-CN.md](docs/AI-INSTALL.zh-CN.md)（发布 zip 顶层也有一份中文名的同款文件）。
 
 ### 路线 B · 自己装（约 10 分钟）
 
@@ -166,26 +157,19 @@ Agent 模式的核心能力（这也是本项目的架构卖点）：
 ## 让本地 AI 帮你部署
 
 这个项目就是作者用 **WorkBuddy** 部署和开发的，装机这件事完全可以交给本地 AI 做。
-有两种给法，**选一种就行**：
+**你只需要给它一个地址**：
 
-### 给法 1 · 给他 zip（推荐，普通用户）
+```text
+https://github.com/Barrylaiheng/folo-ai-passport-voice-agent
+```
 
-下载 `AI-Passport-Voice-v*.zip` 解压后，目录里有一份 **`给AI的装机清单.md`**（随包附带），
-把它和下面这段话一起发给 AI（WorkBuddy / Claude Code / Codex / Cursor 都行）：
+仓库根目录的 [AGENTS.md](AGENTS.md) 是写给 AI 的部署手册（主流 AI 编码工具会自动读取），
+里面写清了三条路线该怎么选、哪些步骤 AI 能自己做、哪些必须你亲手做、以及每步怎么验证。
+如果你的 AI 工具不自动读 AGENTS.md，一句话就够：
 
-> 先读 `<解压目录>/给AI的装机清单.md`，照着它一步步帮我装 AI Passport 随身语音电脑端。
-> 能自动做的你直接做；需要我动手的（装驱动点下一步、装完重启、设备端烧录、按住上键说话验收）
-> 请停下来明确告诉我怎么做、怎么确认，不要替我假设已经完成。每做完一项用清单给的方式验一次并如实汇报。
+> clone https://github.com/Barrylaiheng/folo-ai-passport-voice-agent ，按 AGENTS.md 帮我装。
 
-清单里已经写好了：装 VB-CABLE、校验声卡、切默认麦克风、启动程序、放行防火墙、注册开机自启、
-设备端固件引导、验收表、以及**完工汇报模板**。
-
-### 给法 2 · 给他仓库（要改源码/接新应用时）
-
-克隆本仓库后，在仓库目录里对 AI 说 —— 根目录的 [AGENTS.md](AGENTS.md) 是写给 AI 的部署手册，
-主流 AI 编码工具会自动读取并按步骤执行：
-
-> 先阅读 README.md 和 AGENTS.md。只帮我配置随身语音电脑端，不要重建或公开整机源码。依次执行：① 运行 windows\install.cmd 装依赖并核对 VB-CABLE 两端、UDP 33333 和快捷键；② 复制 voice-config.example.json 为 voice-config.json，按我要接入的 AI 应用改 apps 列表；③ 跑 diagnose.cmd 自检；④ 最后让我在记事本亲自说话，确认松手结束、文字出现、下键换行。未实际验证的环节明确说明，不要自动把环境声音发到云端。
+详细清单见 [docs/AI-INSTALL.zh-CN.md](docs/AI-INSTALL.zh-CN.md)（发布 zip 顶层也有一份同款中文名文件）。
 
 ### 适用范围（如实说明）
 

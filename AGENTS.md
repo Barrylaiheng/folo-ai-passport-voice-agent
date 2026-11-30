@@ -3,6 +3,47 @@
 > 本文件写给 AI 编码助手（Codex / Claude Code / Cursor / WorkBuddy 等）。人类用户请看 [README.md](README.md) 与 [docs/QUICKSTART.zh-CN.md](docs/QUICKSTART.zh-CN.md)。
 > 你的任务通常是：帮助用户在本机部署并验收"AI Passport 随身语音 Agent 模式"。请严格按下面的步骤执行，每步都要验证后再进入下一步，未验证的环节要如实告知用户。
 
+## 入口路由（先读这段，再动手）
+
+用户给你的通常是**这个仓库的地址**：
+
+```text
+https://github.com/Barrylaiheng/folo-ai-passport-voice-agent
+```
+
+拿到地址后**先判断用户属于哪种情况**，再进对应路线 —— 不要一上来就 `pip install`：
+
+| 用户说 | 路线 | 你读这份文档 | 需要 Python |
+| --- | --- | --- | --- |
+| "我只想用，别折腾" / 手里已有 zip | **zip 路线** | **[docs/AI-INSTALL.zh-CN.md](docs/AI-INSTALL.zh-CN.md)** | 否 |
+| "我要改键位 / 接新应用 / 看源码" | **源码路线** | 本文件 + [docs/QUICKSTART.zh-CN.md](docs/QUICKSTART.zh-CN.md) | 是（3.10+） |
+| "另一台电脑也想跟着用"（B 机） | **B 机路线** | [docs/AI-INSTALL.zh-CN.md](docs/AI-INSTALL.zh-CN.md) §3 | 否 |
+
+### zip 路线的下载直链（自己去下，别让用户到处找）
+
+```text
+主程序    https://github.com/Barrylaiheng/folo-ai-passport-voice-agent/releases/download/v0.4.5/AI-Passport-Voice-v0.4.5.zip
+B 机助手  https://github.com/Barrylaiheng/folo-ai-passport-voice-agent/releases/download/v0.4.5/AI-Passport-btrigger-v0.4.5.zip
+```
+
+版本号以 Releases 页为准；**每个 zip 顶层都自带一份《给AI的装机清单.md》**，解压后先读它。
+用户不方便联网下载时，替代来源是资料库「AI Passport」目录。
+
+### 三条铁律（zip 路线与源码路线通用）
+
+1. **不假装完成**：需要用户物理操作（装驱动点"下一步"、装完重启、烧录固件、按住设备键说话验收）
+   的步骤，停下来明确告诉他「做什么、怎么确认做成了」，并等他的反馈再继续。
+2. **不碰云端**：本项目语音**不过云端**，转写由目标 AI 应用自己做。不要装录音软件、不要上传录音、
+   不要引入云端 ASR。
+3. **不擅自改配置**：改 `voice-config.json` 前先备份；只改用户明确要接的应用。
+
+### 无论哪条路都绕不开的两个前提
+
+- **VB-CABLE 虚拟声卡**：闭源第三方软件，**不得捆绑分发**，只能引导用户从 <https://vb-audio.com/Cable/>
+  下载安装（装完**必须重启**电脑）。详见 [docs/AI-INSTALL.zh-CN.md](docs/AI-INSTALL.zh-CN.md) §2。
+- **设备端「随身语音」固件**：由 FoloToy 官方提供，本仓库不含可刷写固件
+  （见 [docs/FIRMWARE.zh-CN.md](docs/FIRMWARE.zh-CN.md)），只能给官方链接让用户自己烧。
+
 ## 项目一句话
 
 FoloToy AI Passport 硬件按键 → WiFi UDP → 本机转发器 → 向目标 AI 应用（WorkBuddy / Trae / 其他）注入它自己的语音快捷键 → 应用自带的语音能力录音并转写进聊天输入框。本机不做 ASR，无云端依赖。

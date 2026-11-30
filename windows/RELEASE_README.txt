@@ -4,26 +4,33 @@ AI Passport 随身语音 · Agent 模式  v0.4.5
 把 FoloToy AI Passport（巴掌大的语音小钥匙）变成 WorkBuddy / Trae 等 AI 应用的无线语音键：
 按住设备上键说话 → 松开自动转写进聊天框 → 短按下键发送。
 
-【推荐：把这份东西交给你的 AI 助手来装】
-1. 先装 VB-CABLE 虚拟声卡（官网 vb-audio.com/Cable，免费，装完必须重启一次电脑）；
-2. 把本目录整个交给 AI（WorkBuddy / Claude Code / Codex / Cursor 都行），并说：
-   「先读 本目录/给AI的装机清单.md，照着它一步步帮我装。」
-3. AI 会带你看清声卡、切默认麦克风、放行防火墙、配开机自启、引导设备端固件，
-   最后陪你做一次「按住上键出字」的验收。
+【推荐：把仓库地址给 AI 助手，让它装】
+https://github.com/Barrylaiheng/folo-ai-passport-voice-agent
+
+把它给 AI（WorkBuddy / Claude Code / Codex / Cursor 都行），让它 clone 这个仓库。
+仓库根目录的 AGENTS.md 就是给 AI 的操作手册（多数工具会自动读），它会自己判断
+你要"直接用"还是"改配置"，然后带你一步步装完，并每步验证。
+
+不想用 AI 也行，自己装就三件事：
+1. 装 VB-CABLE 虚拟声卡（官网 vb-audio.com/Cable，免费，装完必须重启一次电脑）；
+2. 双击本目录的 AI-Passport-Voice-v0.4.5.exe（无窗口，右下角出现托盘图标即成功）；
+3. 设备烧「随身语音」固件 → 设备打开「AI语音」→ 点进 WorkBuddy/Trae 聊天框
+   → 按住上键说话 → 松开出字 → 下键发送。
 
 日常使用：托盘图标常驻（无窗口）。光标停在 WorkBuddy/Trae 聊天框 →
 按住设备上键说话 → 松开出字 → 下键发送。
 
 【本目录里有什么】
 - AI-Passport-Voice-v0.4.5.exe   主程序（双击即可运行，无窗口，右下角托盘常驻）
-- 给AI的装机清单.md              ★ 交给你的 AI 助手看这个
+- 给AI的装机清单.md              ★ 给你的 AI 助手看这个（也可以直接看仓库里的 AGENTS.md）
 - voice-config.json              配置（要接别的 AI 应用才需要改）
 - passport-voice.ico             托盘图标
 - btrigger/                      给「另一台电脑」用的助手（见下）
 - README.txt                     本文件
 
 【另一台电脑也想跟着用时】
-btrigger/ 里右键 setup-bmachine.cmd → 以管理员身份运行（放行防火墙 + 开机自启 + 立即启动），
+那台电脑的 AI 助手给它同一个仓库地址即可，它会走 AGENTS.md 里的「B 机路线」；
+或手动：btrigger/ 里右键 setup-bmachine.cmd → 以管理员身份运行（放行防火墙 + 开机自启 + 立即启动），
 然后那台机也要装 VB-CABLE 并把默认麦克风选成 CABLE Output。
 A 机托盘右键「在线机」能看到它。
 

@@ -52,6 +52,12 @@ import sys
 import threading
 import time
 
+# 同目录公共模块(DeskFlow 名字的单一真源): A 机与 B 机必须用同一套读法,
+# 否则又会出现"一边读到屏幕名、一边只报计算机名"的静默失效(2026-11-30)。
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import deskflow_name  # noqa: E402
+
 CROSS_EVT_TYPE = 0x21
 DEFAULT_PORT = 33334
 RECV_BUF = 1024
@@ -63,40 +69,23 @@ LEARN_TTL = 120.0             # 学习来的来源 IP 超过这么久无有效�
 
 
 def _deskflow_screen_name():
-    """尽力取本机在 DeskFlow 里的**屏幕名**, 供 beacon 宣告。
+    """本机在 DeskFlow 里的屏幕名, 供 beacon 宣告(读法见 deskflow_name 模块)。
 
     2026-11-30 客服机事故根因: A 机拿"DeskFlow 屏幕名"去匹配 beacon 里的
-    "Windows 计算机名", 两者只有在默认配置下才相等。客服机屏幕名是
-    `guestservis`、计算机名是 `WIN-20261110IRL` → 永远匹配不上 → 焦点判定静默
+    "Windows 计算机名", 两者只有在默认配置下才相等。客服机屏幕名
+    `guestservis`、计算机名 `WIN-20261110IRL` → 永远匹配不上 → 焦点判定静默
     失效 → 按键全在本机注入 → A 机一个 0x21 都不发(抓包三次零包)。
 
-    所以 beacon 必须**同时宣告两个名字**, A 机两个都认:
-      screen = DeskFlow 屏幕名(人看到的那台机)
-      host   = Windows 计算机名
-    读法: DeskFlow 客户端配置里的 screen-name(Synergy/DeskFlow 传统键名)。
-    读不到就返回空串(兼容旧版 A, 只是失去自动匹配能力)。
+    v0.4.7 读法收敛到 deskflow_name(单一真源), 优先级:
+      Deskflow.conf [core] computerName > server.conf links 首名 > client ini
+    并补齐 %LOCALAPPDATA% 与 Deskflow.conf(1.27 主配置, 旧实现只 glob *.ini
+    等于在 1.27 上完全读不到)。读不到返回空串: 旧版 A 仍能按计算机名匹配。
     """
-    import glob
-    import re as _re
-    cands = []
-    appdata = os.environ.get("APPDATA", "")
-    if appdata:
-        cands += glob.glob(os.path.join(appdata, "DeskFlow", "*.ini"))
-        cands += glob.glob(os.path.join(appdata, "DeskFlow", "**", "*.ini"),
-                           recursive=True)
-    cands += glob.glob(r"C:\Program Files\DeskFlow\*.ini")
-    cands += glob.glob(r"C:\Program Files (x86)\DeskFlow\*.ini")
-    for p in cands:
-        try:
-            with open(p, "r", encoding="utf-8", errors="replace") as f:
-                for line in f:
-                    m = _re.match(r"\s*(screen-name|screenName|name)\s*=\s*(.+?)\s*$",
-                                  line, _re.I)
-                    if m and m.group(2):
-                        return m.group(2).strip()
-        except Exception:
-            continue
-    return ""
+    try:
+        return deskflow_name.local_screen_name()
+    except Exception as e:      # 名字读不到不能拖垮 beacon 广播
+        vlog(f"[beacon] 读 DeskFlow 屏幕名失败({e}), 本次只宣告计算机名")
+        return ""
 
 
 def _local_ipv4s():
@@ -542,11 +531,14 @@ def main():
                 if now - screen_cache[1] > 60:
                     screen_cache = (_deskflow_screen_name(), now)
                     if screen_cache[0]:
-                        vlog(f"[beacon] 我的 DeskFlow 屏幕名: {screen_cache[0]}")
+                        same = screen_cache[0].lower() == socket.gethostname().lower()
+                        vlog(f"[beacon] 我的 DeskFlow 屏幕名: {screen_cache[0]}"
+                             + ("" if same else
+                                f" (≠ 计算机名 {socket.gethostname()}, 两个名字都宣告)"))
                     else:
-                        vlog("[beacon] 未读到 DeskFlow 屏幕名(客户端配置里没有 "
-                             "screen-name)—— A 机只能按 Windows 计算机名匹配, "
-                             "若你的 DeskFlow 屏幕名与计算机名不同, 跨机路由会失效")
+                        vlog("[beacon] 未读到 DeskFlow 屏幕名(Deskflow.conf 的 "
+                             "[core] computerName / server.conf / client ini 都没有)"
+                             "—— 只能按 Windows 计算机名匹配, 两者不同则跨机路由失效")
                 for lip, s in list(socks.items()):
                     pkt = (bytes((BEACON_TYPE,))
                            + json.dumps({"role": "btrigger",

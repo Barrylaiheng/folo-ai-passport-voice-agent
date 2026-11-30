@@ -51,6 +51,7 @@ else:
     APP_DIR = os.path.dirname(os.path.abspath(__file__))
 
 import adpcm
+import deskflow_name
 from udp_transport import UdpTransport, UdpError, EVENT_UUID, AUDIO_UUID
 from trae_cdp import CdpClient
 
@@ -901,6 +902,13 @@ class Forwarder:
                 if k and v:
                     self._screen_map[k] = v
         self.cross = CrossTriggerSender("", self._cross_port, self._cross_token)
+        # 本机有两个名字(v0.4.7), 严禁混用:
+        #   host   = Windows 计算机名(官方显示名, `hostname` 可查);
+        #   screen = DeskFlow 屏幕名(别名, 焦点日志里只可能是这个)。
+        # 2026-11-30 事故: 本机判定原来只比 host, 屏幕名≠计算机名时鼠标切回本机
+        # 会被误判成"焦点机不在线"(功能侥幸靠兜底, 日志一直报错); 反过来若局域网
+        # 里有同名机, 还会把按键投错电脑。两个名字都当本机才安全。
+        self.local_screen = deskflow_name.local_screen_name()
         self.focus_screen = socket.gethostname()  # 初始假定在本机, 随后被日志纠偏
         # 跨网模式(2026-10-14): 穿透隧道公网地址(host:port) + 配对令牌。
         # remote_endpoint 非空时, device.hello 后自动推送 cfg.udp 存进设备 NVS。
@@ -1236,6 +1244,18 @@ class Forwarder:
             except Exception:
                 pass  # 观察器永不因单次异常退出
 
+    def _local_name_set(self):
+        """本机全部名字(小写集合): 计算机名 ∪ DeskFlow 屏幕名。
+
+        焦点日志只写屏幕名, 而"是不是本机"必须两个名字都认 —— 只认计算机名会
+        把"切回本机"误判成"焦点机不在线", 甚至同名误投(见 __init__ 注释)。
+        """
+        names = {socket.gethostname().strip().lower()}
+        scr = str(getattr(self, "local_screen", "") or "").strip().lower()
+        if scr:
+            names.add(scr)
+        return {n for n in names if n}
+
     def _route_target(self):
         """方案a: 返回本次触发应去的机器 ip; None = 本机注入。
 
@@ -1252,8 +1272,7 @@ class Forwarder:
         联调那台能跑纯属巧合: 它的屏幕名恰好等于计算机名。
         """
         screen = str(getattr(self, "focus_screen", "") or "").strip()
-        local = socket.gethostname().strip()
-        if not screen or screen.lower() == local.lower():
+        if not screen or screen.lower() in self._local_name_set():
             return None
         now = time.monotonic()
         cands = []
@@ -1287,13 +1306,17 @@ class Forwarder:
         # 匹配失败 → 静默兜底是最坏的失败方式(用户只看到"没反应")。
         # 这里把"焦点屏幕名"和"在线机的所有名字"一起打出来, 让差异一眼可见。
         print(f"[route] 焦点机 {screen} 不在线(30s 内无 beacon), 兜底本机注入")
+        print(f"[route]   本机: {socket.gethostname()} / DeskFlow 屏幕名 "
+              f"{str(getattr(self, 'local_screen', '') or '') or '未读到'}")
         if online:
             print(f"[route]   在线条目: {', '.join(online)}")
-            print(f"[route]   ⚠ 若焦点屏幕名与上面任何名字都不一致, 就是跨机路由失效的"
-                  f"根因: DeskFlow 屏幕名 ≠ Windows 计算机名。可三选一:"
-                  f"① B 机升级到 v0.4.6+(它会宣告屏幕名); "
-                  f"② 改 B 机 DeskFlow 客户端配置的 screen-name; "
-                  f"③ 在 voice-config.json 的 cross_trigger.screen_map 里加别名")
+            print(f"[route]   ⚠ 焦点名与上面任何名字都不一致 = 跨机路由失效的根因"
+                  f"(DeskFlow 屏幕名 ≠ Windows 计算机名)。按代价从小到大处理:")
+            print(f"[route]     ① B 机升级到 v0.4.7+(它会宣告 DeskFlow 屏幕名)")
+            print(f"[route]     ② 在 voice-config.json 的 cross_trigger.screen_map "
+                  f"里加一条别名(只改配置, 不动 DeskFlow)")
+            print(f"[route]     ③ 最后才考虑改 B 机 DeskFlow 屏幕名 —— 改了必须同步"
+                  f"改服务端布局表, 否则 DeskFlow 自己会连不上")
         return None
 
     def press_agent_voice_key(self, action):
@@ -2501,13 +2524,22 @@ def _start_deskflow_watch(fwd):
     """尾随 DeskFlow daemon 日志, 实时维护 fwd.focus_screen(焦点所在屏幕名)。
 
     日志样例: [..] INFO: switch from "A" to "B" at x,y
-    本机屏幕名 = socket.gethostname()(与 DeskFlow 屏幕名一致, 2026-10-28 实测)。
-    焦点在本机 → 本机注入; 焦点在客户机 → 触发直通(beacon 表 host→ip)。
+    🔴 日志里的 A/B 是**DeskFlow 屏幕名**, 不是 Windows 计算机名。两者只有在
+    "安装时没改过名字"时才相等 —— 旧注释曾写死"本机屏幕名=gethostname()",
+    客服机(屏幕名 guestservis / 计算机名 WIN-20261110IRL)就是被这条假设坑的。
+    现在本机名 = {计算机名, DeskFlow 屏幕名}(见 Forwarder._local_name_set)。
+    焦点在本机 → 本机注入; 焦点在客户机 → 触发直通(beacon 表 host/screen→ip)。
     DeskFlow 未安装/未跑 → focus_screen 恒为本机名, 行为=纯本机模式(铁律)。
     """
     path = _deskflow_log_path()
     local = socket.gethostname()
+    scr = deskflow_name.local_screen_name()
+    fwd.local_screen = scr
     fwd.focus_screen = local  # 先给铁律兜底值, 随后用日志尾部纠偏
+    if scr and scr.lower() != local.lower():
+        print(f"[deskflow] 本机屏幕名={scr} ≠ 计算机名={local}: 两个都当本机, 不会误投")
+    elif not scr:
+        print("[deskflow] 未读到本机 DeskFlow 屏幕名, 本机判定只用计算机名")
     if not path:
         print("[deskflow] 未找到 DeskFlow 日志, 恒为本机注入")
         return
@@ -2582,8 +2614,10 @@ def _tray_menu():
         pass
     try:
         scr = str(getattr(fwd, "focus_screen", "") or "?")
-        local = socket.gethostname().strip()
-        if scr.lower() == local.lower():
+        # 本机判定 = 计算机名 ∪ DeskFlow 屏幕名(与 _route_target 同一真源)
+        names = (fwd._local_name_set() if hasattr(fwd, "_local_name_set")
+                 else {socket.gethostname().strip().lower()})
+        if scr.lower() in names:
             status.append("跟随: 焦点在本机 → 本机注入")
         else:
             tgt = fwd._route_target()

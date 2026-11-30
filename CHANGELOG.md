@@ -1,5 +1,39 @@
 # 更新日志
 
+## v0.4.7 · 2026-11-30（定名规则：ID 当身份 / 计算机名当显示 / IP 当路由）
+
+**起因**：v0.4.6 补上 beacon 的 `screen` 后做了一次命名审计，发现"谁是谁"在
+代码里有三套说法（DeskFlow 屏幕名、Windows 计算机名、IP），没有任何一处写明
+哪个是标准——这正是客服机那类"这台行、那台不行"的土壤。
+
+**定名规则（从此唯一口径，写进代码注释与文档）**：
+
+| 层 | 用什么 | 说明 |
+|---|---|---|
+| 身份 | 安装 ID（v0.4.8 落地） | 换网 / 换 IP / 改名 / 卸载 DeskFlow 都不变 |
+| 显示 | Windows 计算机名 | 人、AI、客服核对都用它，`hostname` 可查 |
+| 别名 | DeskFlow 屏幕名 | A 机焦点日志里只可能是它，删不掉 |
+| 路由 | IP（以包来源地址为准） | 唯一能真正发包的地址 |
+
+**修复 1（真 bug）：本机判定只认计算机名**
+
+`_route_target()` 原用 `focus_screen == socket.gethostname()` 判"焦点在本机"，
+而焦点日志给的是**屏幕名**。两者不等时：鼠标切回本机会被报成"焦点机不在线"
+（功能靠兜底侥幸正确，日志长期误报）；局域网里若有同名机，还会把按键投错电脑。
+现在本机判定 = `{计算机名} ∪ {本机 DeskFlow 屏幕名}`（`Forwarder._local_name_set`），
+路由与托盘状态共用同一真源。
+
+**修复 2：读不到屏幕名（v0.4.6 在 DeskFlow 1.27 上可能白升级）**
+
+旧读法只 glob `%APPDATA%\DeskFlow\*.ini` 与 Program Files，而 1.27 的主配置是
+`%APPDATA%\Deskflow\Deskflow.conf`，屏幕名在 `[core] computerName`
+（本机实测 = `WINatrongde`）。现收敛到 `windows/deskflow_name.py`（A/B 共用）：
+`[core] computerName` > `server.conf` 的 links 首名 > client ini `screen-name`，
+并补齐 `%LOCALAPPDATA%` 与 `*.conf`。读不到返回空串，由调用方回退计算机名——不猜。
+
+**测试**：新增 `windows/tests/test_deskflow_name.py` 17 项（解析 / 优先级 / 环境隔离），
+`test_route_name_match.py` 增 4 项（屏幕名=本机、同名防误投），全套 **85 项通过**。
+
 ## v0.4.6 · 2026-11-30（跨机路由「名字对不上」根因修复：屏幕名 ≠ 计算机名）
 
 **事故**：客服机（B 机侧）把安装全部做完并验证通过，连抓三次包都证明

@@ -166,13 +166,27 @@ class TestA侧无应答判不可达(unittest.TestCase):
     def test_T2b(self):
         ent = self.fwd.discovered.get("127.0.0.1")
         self.assertIsNotNone(ent, "未发现假 B 的 beacon")
-        # 把"上次应答"推到 PROBE_DEAD 之外, 触发下一轮探测时的不可达判定
+        # 只把「曾通过、现在不通」判成不可达: 先补上 ever=True(模拟以前回过包),
+        # 再把"上次应答"推到 PROBE_DEAD 之外, 触发下一轮探测时的不可达判定。
+        ent["ever"] = True
         ent["pong_at"] = time.monotonic() - (hf.PROBE_DEAD + 5)
         ent["probed"] = time.monotonic() - (hf.PROBE_EVERY + 1)
         deadline = time.time() + 6
         while time.time() < deadline and ent.get("ok") is not False:
             time.sleep(0.2)
         self.assertIs(ent.get("ok"), False, "长期无应答仍被判为可达")
+
+    def test_T2c_从未应答的旧版B不得误判不可达(self):
+        """A 新 + B 旧: 旧版 B 不认 0x23, 永不回包 → 必须保持 ok=None(未知),
+        绝不能显示成 ✗(否则音频其实正常却提示故障)。"""
+        ent = self.fwd.discovered.get("127.0.0.1")
+        self.assertIsNotNone(ent)
+        ent["ever"] = False          # 模拟"从来没回过包"
+        ent["ok"] = None
+        ent["pong_at"] = 0.0
+        ent["probed"] = time.monotonic() - (hf.PROBE_EVERY + 1)
+        time.sleep(3)                # 至少走一轮探测
+        self.assertIs(ent.get("ok"), None, "从未回包的地址被误判为故障")
 
 
 class TestB侧beacon自报等于源地址(unittest.TestCase):

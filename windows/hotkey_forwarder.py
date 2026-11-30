@@ -2297,8 +2297,9 @@ def _start_beacon_listener(fwd, port):
     谁能把这个包送到我这里, 谁就是能收我回包的地址。
 
     可达性自检: 每条目每 5s 发 PROBE(0x23+2B 随机数), B 回 PONG(0x24) 回显。
-    通的条目 ok=True 优先路由/推流; 明确不通的 ok=False 不推流。
-    旧版 B 不认识 0x23 → 永不回 PONG → ok 恒为 None → 行为与旧版一致(向后兼容)。
+    通的条目 ok=True 优先路由/推流; **曾经通、现在 15s 不通**的 ok=False 暂停推流。
+    从来没回过包的(旧版 B 不认识 0x23)保持 ok=None = 未知, 行为与旧版完全一致:
+    A 新 + B 旧 不会因为探测缺失而停流, 也不会显示满屏假故障。
     """
     import os as _os
     import select as _select
@@ -2377,6 +2378,7 @@ def _start_beacon_listener(fwd, port):
             if ent is None:
                 return
             ent["pong_at"] = time.monotonic()
+            ent["ever"] = True      # 曾经通: 只有这种条目才允许被判"不可达"
             if ent.get("ok") is not True:
                 ent["ok"] = True
                 print(f"[probe] {ip} 可达 ✓"
@@ -2393,11 +2395,14 @@ def _start_beacon_listener(fwd, port):
                     continue
                 if now - ent.get("probed", 0) < PROBE_EVERY:
                     continue
-                if (now - ent.get("pong_at", 0) > PROBE_DEAD
+                # 只把「曾经通过、现在不通」判成不可达。从来没回过包的(旧版 B 不认
+                # 0x23, 或探测被单向拦)保持 ok=None = 未知, 绝不误判成故障 ——
+                # 否则 A 新 + B 旧 会显示满屏 ✗ 而实际音频正常, 反而制造恐慌。
+                if (ent.get("ever") and now - ent.get("pong_at", 0) > PROBE_DEAD
                         and ent.get("ok") is not False):
                     ent["ok"] = False
-                    print(f"[probe] {ip} {int(PROBE_DEAD)}s 无应答, 判定不可达"
-                          f"(不推流/不路由; 仍会继续探测)")
+                    print(f"[probe] {ip} 曾可达, 已 {int(PROBE_DEAD)}s 无应答 → "
+                          f"判定不可达(暂停推流/路由; 仍会继续探测)")
                 nonce = _os.urandom(2)
                 pending[nonce] = (ip, now)
                 ent["probed"] = now

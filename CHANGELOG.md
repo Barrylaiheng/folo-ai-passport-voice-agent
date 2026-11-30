@@ -31,6 +31,16 @@
   全套 50 项单元测试通过。
 - 文档：`docs/CROSS_MACHINE.zh-CN.md` 新增 §5「重启 / 换 IP / 换网络之后」自愈范围表与
   四步排查顺序，beacon/探测协议说明更新。
+- **文档体系整体校准（上传 GitHub 前）**：README 改双轨（普通用户下载 exe 三步 / 开发者跑源码）、
+  补「一分钟自查」表；TROUBLESHOOTING 跨机章节从"手填 B 机 IP"改为"自动发现 + 不用填 IP"，
+  DeskFlow 角色澄清为**只做焦点感知**（按键与音频都不经过它）；QUICKSTART 硬编码版本号改
+  `vX.Y.Z` 占位；AGENTS.md 补 v0.4.x 架构条目与三条新坑、测试命令改为实际可用的 unittest 写法。
+- **新增 `docs/ISSUES.zh-CN.md`**：问题与教训沉淀，每条统一「现象 → 根因 → 修复 → 防复发检查项」，
+  已收录 8 条（重启换网双 bug 叠加、VBAN 僵尸流、开机自启 exit 2、按键抢焦点、
+  冻结版日志落点、setup 只注册不自启、没回包≠不可达、中文经命令行被 cp936 污染）。
+- **仓库卫生**：`PUBLIC_FILES.json` 落后于实际仓库，导致 `tools/check_scope.py` 这道
+  fail-closed 门禁在自家仓库上一直是红的 → 新增 `tools/sync_public_files.py` 按 `git ls-files`
+  重建清单，门禁现已 PASS；上一版应用的 9 个运维草稿脚本移出公开仓库（本地文件保留）。
 
 ## v0.4.4 · 2026-11-02（VBAN 僵尸流自愈 + B 机多 App 跟随焦点）
 

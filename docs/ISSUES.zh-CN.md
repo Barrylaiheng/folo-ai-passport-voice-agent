@@ -232,7 +232,22 @@ Windows 命令行参数走本地代码页（cp936/GBK），中文被按 GBK 解�
   禁止 `python -c` 内联中文；
 - 仓库里沉淀了 `tools/make_release_json.py`（支持 `--body-only`）避免重犯。
 
+### 同一天又踩了一次（真实记录，2026-11-30 17:21）
+
+提交 CHANGELOG 时顺手写了 `git commit -m "docs(changelog): 记录本轮文档体系校准…"`，
+提交历史里立刻出现乱码：
+
+```
+[main ed69967] docs(changelog): 璁板綍鏈疆鏈囨。浣撶郴鏍″噯涓� ISSUES 娌夋穩
+```
+
+修复：用 `git commit --amend -F <utf8文件>` 重写，再 `git push --force-with-lease`。
+**注意 `--force-with-lease` 而不是 `--force`**：前者会检查远端有没有别人的新提交，
+后者会直接覆盖。
+
 ### 防复发检查项
 
 - [ ] 任何含中文的命令行参数，先想一遍"它会经过几层编码转换"
 - [ ] 内容进文件、参数只放 ASCII 路径 —— 这条能挡掉大部分编码事故
+- [ ] **提交信息一律 `git commit -F <UTF-8 文件>`**，不要用 `-m "中文"`
+- [ ] 已经推出去的乱码提交，用 `--amend -F` + `--force-with-lease` 修，别留历史

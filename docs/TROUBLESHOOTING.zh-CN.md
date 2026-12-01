@@ -30,6 +30,10 @@
 | 找不到转发器窗口、不知道怎么退出 | 转发器本来就是无界面后台服务：右下角托盘有小图标（v0.3.8 起），点开菜单可**打开日志 / 退出**。托盘不可用时看 `forwarder.log`，退出可在任务管理器结束 python 进程 |
 | 托盘「在线机」显示的 B 机 IP 与 B 机 `ipconfig` 对不上 | v0.4.5 起，括号里是**实际寻址地址**（= UDP 包来源地址）；B 机多网卡时它自报的地址（会显示成 `自报 x.x.x.x`）可能根本不通，**以括号里的为准**。见 [跨机指南 §5](CROSS_MACHINE.zh-CN.md) |
 | B 机 ping 得通，但跨机按键和声音全没反应 | 八成是 **B 机助手没在跑**（旧版 `setup-bmachine.cmd` 只注册自启、不启动进程）。看 B 机 exe 同目录 `btrigger.log`，应有 `[beacon] 广播网卡: ...`；没有就重跑 `setup-bmachine.cmd`（管理员），新版会「注册自启 + 立即启动」 |
+| **B 机按键有 `[key]` 注入、但没声音** | **VBAN Receptor 没装或 `Stream1` 没激活**：VB-CABLE 不会自己收 UDP 6980。装官方 Receptor、输出选 `CABLE Input`、点选 `Stream1`；查 `%APPDATA%\VBANReceptorDefault.xml` 的 `VBANStreamIn status='1'`（重启会丢，需重新激活） |
+| **音频有电平、应用在录音，但输入框一直空白** | **先重启 WorkBuddy**：长时间运行后其 AudioContext 曾失效（renderer.log 报 `The AudioContext encountered an error...`，只拿到 1 帧 PCM）。这是 WorkBuddy 侧问题，重启即恢复；别先去改采样率、独占模式或隐私权限 |
+| 跨机探测 ✓，但 B 机日志没有来自 A 机 IP 的 `[key]` | **屏幕名 ≠ 计算机名**（v0.4.5/0.4.6 判定错乱）。**A、B 两端都升到 v0.4.7+**，B 机日志应出现 `[beacon] 我的 DeskFlow 屏幕名: <名字>`；两端缺一不可，只升一端没用 |
+| 升级后自己配的 App 路由规则丢失 | 升级时 `voice-config.json` 被整份覆盖。**只替换 exe 与 `_internal`，配置做合并、不要直接覆盖**；升级前先备份。我们的 `setup-bmachine.cmd` 不会动配置文件 |
 | B 机重启/换 IP 后跨机失效 | v0.4.5 起会自愈（≤30s 认新地址；A 机换 IP 则 ≤120s 或立即，按令牌/TTL 两种策略）。仍不恢复时按 [跨机指南 §5 排错四步](CROSS_MACHINE.zh-CN.md) 走 |
 
 ## 1. 快捷键配置检查
@@ -115,8 +119,9 @@ CABLE Output 短录音是否清楚完整：
   A 机尾随 DeskFlow 日志实时知道焦点在哪台机：焦点在本机 → 本机注入（铁律）；
   焦点在客户机 → 按键事件与音频直通那台机；焦点机不在线（30s 无 beacon）或 DeskFlow 没跑 → 自动兜底本机，永不哑按。
 - **B 机（没接设备）**：解压发布 zip → 进 `btrigger/` 子目录 → **右键 `setup-bmachine.cmd` 以管理员身份运行**
-  （放行防火墙 UDP 33334 + 注册登录自启 + **立即启动助手**），系统麦克风选 CABLE Output 即完成。
-  B 机随后周期广播在线状态，A 机自动发现。
+  （放行防火墙 UDP 33334 + 注册登录自启 + **立即启动助手**）。然后**两件事都要做**：
+  ① 装 **VBAN Receptor** 接收 UDP 6980、输出选 `CABLE Input`、激活 `Stream1`（VB-CABLE 自己不会收网络音频，缺这步就永远没声音）；
+  ② 系统麦克风选 **CABLE Output**。B 机随后周期广播在线状态，A 机自动发现。
 - **地址怎么定的**：A 机**只用 UDP 包的来源地址**寻址，不信 B 机自报的 IP——
   B 机多网卡（有线 + 热点/VPN）时自报值可能来自另一条根本不通的链路。
   托盘「在线机」显示 `主机名(192.168.x.x ✓)`：`✓` 通、`✗` 曾经通过现在不通、`?` 对端是旧版（**不是故障**）。

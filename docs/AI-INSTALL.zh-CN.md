@@ -200,10 +200,19 @@ B 机**不接设备**，只做两件事：接收 A 机直通过来的按键、�
    ```powershell
    Start-Process -FilePath "<btrigger目录>\setup-bmachine.cmd" -Verb RunAs -Wait
    ```
-3. 验收：`btrigger.log` 末尾应出现 `[beacon] 广播网卡: 192.168.x.x`（每块网卡一行）；
-4. B 机也要装 **VB-CABLE**（A 机推的是网络音频包，B 机需要虚拟声卡把它变成麦克风），
-   并把系统默认麦克风切到 **CABLE Output**；
-5. B 机前台打开 WorkBuddy 或 Trae。
+3. 验收：`btrigger.log` 末尾应出现 `[beacon] 广播网卡: 192.168.x.x`（每块网卡一行），
+   以及 `[beacon] 我的 DeskFlow 屏幕名: <名字>`。**升级后必须复查后一行**：
+   v0.4.6 只找 `%APPDATA%\DeskFlow\*.ini`，而 DeskFlow 1.27 用 `Deskflow.conf`，
+   所以升到 v0.4.6 也读不到、跨机依旧不通；只有 v0.4.7+ 才读得到。
+4. 🔴 **B 机必须另装 VBAN Receptor**，否则音频无处落地（缺了它，按键能通但永远没声音）：
+   - VB-CABLE 只是一块虚拟声卡，**它不会自己去收 UDP 6980 的网络音频**；
+   - 装官方 VBAN Receptor，输出设备选 `CABLE Input`，在界面里点选并激活 `Stream1`；
+   - `%APPDATA%\VBANReceptorDefault.xml` 里 `VBANStreamIn status='0'` 时改成 `'1'`；
+     **该状态进程重启后会丢**，每次重启都要重新激活；
+   - 验证：对着设备说话时 Receptor 有电平、CABLE Input 有输入。
+5. B 机装 VB-CABLE，并把系统默认麦克风切到 **CABLE Output**
+   （链路：Receptor → CABLE Input → 系统麦克风 CABLE Output → AI 工具转写）；
+6. B 机前台打开 WorkBuddy 或 Trae。
 
 A 机侧的确认：托盘右键 →「在线机」应出现 `B-PC(192.168.x.x ?)`；
 B 机升级到 v0.4.5 后 `?` 会变成 `✓`（`?` = 对端旧版，不应答探测，**不是故障**）。
@@ -241,8 +250,13 @@ B 机升级到 v0.4.5 后 `?` 会变成 `✓`（`?` = 对端旧版，不应答�
 | --- | --- | --- |
 | 程序起来几秒就没了、托盘消失、无报错 | 安全软件强杀（钩子+SendInput 特征） | 加信任区/排除项；见 A-7 |
 | 托盘有图标但按上键没反应 | 设备没上线 / 应用不在 `apps` 里 / 热键被改 | 看日志有没有"发现设备"；核对 `voice-config.json` |
-| 设备上线了但没声音 | 声音没进电脑 | VB-CABLE 未装/未重启；默认麦克风没切 CABLE Output |
+| 设备上线了但没声音（A 机本机） | 声音没进电脑 | VB-CABLE 未装/未重启；默认麦克风没切 CABLE Output |
+| **B 机按键有 `[key]` 但没声音** | **VBAN Receptor 没装或 Stream1 没激活** | B 机装 Receptor、输出选 CABLE Input、激活 Stream1；查 `VBANStreamIn status` |
+| **有电平、在录音，但输入框空白** | **WorkBuddy 的 AudioContext 失效**（长跑后出现过，重启即恢复） | **先重启 WorkBuddy**，别先去改采样率/独占模式/隐私权限 |
 | 应用在录音但不出字 | 转写服务或输入框焦点 | 看日志有没有"已收到设备首个音频块"；先在记事本测 |
+| 跨机探测 ✓ 但按键不出字、B 机无 `[key]` | 屏幕名 ≠ 计算机名（v0.4.5/0.4.6） | **A、B 两端都升到 v0.4.7+**；看 B 机 `[beacon] 我的 DeskFlow 屏幕名` 有没有出现 |
+| 升级后自己配的 App 路由全没了 | `voice-config.json` 被整份覆盖 | 升级**只替换 exe 与 `_internal`，配置做合并不要直接覆盖**；先备份 |
+| AI 的沙箱拦了 `schtasks`，自启注册不了 | 工具权限限制，不是产品问题 | 用 `setup-bmachine.cmd`（内部 `--install-startup` 写启动文件夹），不必自己调 schtasks |
 | 下键不回车 | 输入框失焦 | 点一下聊天框再按 |
 | 装了 VB-CABLE 但 `--list-devices` 没有 CABLE | 没重启 / 装错位数 | 重启；x64 系统装 VBCABLE_Setup_x64 |
 | 另一台电脑 ping 得通但跨机没反应 | B 机助手没在跑 | B 机 `btrigger.log` 查 `[beacon] 广播网卡`，没有就重跑 `setup-bmachine.cmd` |

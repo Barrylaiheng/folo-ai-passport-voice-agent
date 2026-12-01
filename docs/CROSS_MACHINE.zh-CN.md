@@ -1,4 +1,4 @@
-# 跨机使用指南（v0.4.5 · 全自动跟随 DeskFlow 焦点）
+# 跨机使用指南（全自动跟随 DeskFlow 焦点 · 当前 v0.4.7）
 
 > 场景：局域网内多台电脑共用一个 AI Passport。**人坐在哪台电脑前，设备语音就落到哪台机**——
 > 由 DeskFlow 的屏幕焦点自动决定，全程零操作：不配对、不切换、不碰托盘。
@@ -48,7 +48,7 @@
    ——路线二的 `setup-receiver.cmd` 已自动设好。没装 VB-Cable 先从 vb-audio.com/Cable 安装（装完重启）。
 4. 前台打开 WorkBuddy 或 Trae。完成——这台机从此自动可用。
 
-> 想停掉：任务管理器结束 `AI-Passport-btrigger-v0.4.5.exe`；
+> 想停掉：任务管理器结束 `AI-Passport-btrigger-v*.exe`（`*` = 你装的版本号，当前 v0.4.7）；
 > 彻底卸载再删 `shell:startup` 里的 `btrigger_daemon.bat`。
 > 日志：exe 同目录 `btrigger.log`。
 
@@ -56,7 +56,7 @@
 
 ## 3. A 机：零配置
 
-正常双击 `AI-Passport-Voice-v0.4.5.exe` 即可，不需要填任何 IP：
+正常双击 `AI-Passport-Voice-vX.Y.Z.exe`（当前 v0.4.7）即可，不需要填任何 IP：
 
 - 托盘菜单实时显示「跟随： 焦点在 X」与在线电脑列表（纯观测，没有需要点的东西）。
   在线机一行形如 `B-PC(192.168.110.209 ✓)`：括号里**永远是实际在用的地址**，
@@ -167,7 +167,7 @@
 
 ## 7. 给想自己编译的开发者
 
-- B 机助手冻结：`windows/build/AI-Passport-btrigger-v0.4.5.spec`（纯标准库，`console=False`）。
+- B 机助手冻结：`windows/build/AI-Passport-btrigger-vX.Y.Z.spec`（当前 v0.4.7；纯标准库，`console=False`）。
 - 发布包打包：`tools/make_release_zip.py`（自动带上 `btrigger/`、setup 脚本、两份 `_internal` 运行时）。
 - beacon 协议：类型字节 `0x22` + JSON `{"role":"btrigger","host","ip","ips","port"}` → `255.255.255.255:33335`；
   **每块网卡绑自己的地址各发一份**，故 `ip` 恒等于该包源地址。

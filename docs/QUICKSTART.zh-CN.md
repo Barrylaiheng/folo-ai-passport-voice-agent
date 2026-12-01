@@ -5,7 +5,7 @@
 
 目标是：**按住 AI Passport 上键，对着设备说话，松开后电脑输入框出现文字；核对后短按下键回车。**
 教程以 Windows 10/11 x64 + 微信输入法为例。使用语音应用包里的 EXE，不需要 Python 或 ASR API Key。
-想先让本地 Codex 帮忙，可复制 [GitHub 首页的配置指令](../README.md#codex-setup)，再按本文核对结果。
+想先让本地 Codex 帮忙，可让它读 [AGENTS.md（AI 部署手册）](../AGENTS.md)，再按本文核对结果。
 
 按顺序做：
 
@@ -65,7 +65,7 @@ macOS、Linux 和 ARM Windows 不在当前语音应用包的验收范围。
 | 文件 | 用途 |
 | --- | --- |
 | **`start.cmd`** | 每天双击这个启动，不要单独拖出文件夹 |
-| **`AI-Passport-Voice-vX.Y.Z.exe`** | 主程序，start.cmd 会自动调用（`vX.Y.Z` = 版本号，当前最新 v0.4.5；下文一律用这个占位写法） |
+| **`AI-Passport-Voice-vX.Y.Z.exe`** | 主程序，start.cmd 会自动调用（`vX.Y.Z` = 版本号，以 [Releases](https://github.com/Barrylaiheng/folo-ai-passport-voice-agent/releases) 最新为准；下文一律用这个占位写法） |
 | `diagnose.cmd` | 环境检查入口 |
 | `voice-config.example.json` | 配置样例；需要改键位时复制为 voice-config.json |
 | `install.cmd`、`.py` 文件 | 源码运行使用；有 EXE 的普通用户不用操作 |

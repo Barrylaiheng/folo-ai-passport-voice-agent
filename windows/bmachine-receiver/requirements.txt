@@ -1,0 +1,6 @@
+# B 机自研接收器（路线二）依赖。
+# 与主程序 requirements-hotkey.txt 分开，避免 A/B 两台环境互相污染。
+# sounddevice 版本与主程序保持一致。
+sounddevice==0.5.6
+# check_chain.py 用它读录音设备电平，原交付包漏写，此处补齐。
+numpy>=1.24,<3

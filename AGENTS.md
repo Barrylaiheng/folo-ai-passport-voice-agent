@@ -17,7 +17,12 @@ https://github.com/Barrylaiheng/folo-ai-passport-voice-agent
 | --- | --- | --- | --- |
 | "我只想用，别折腾" / 手里已有 zip | **zip 路线** | **[docs/AI-INSTALL.zh-CN.md](docs/AI-INSTALL.zh-CN.md)** | 否 |
 | "我要改键位 / 接新应用 / 看源码" | **源码路线** | 本文件 + [docs/QUICKSTART.zh-CN.md](docs/QUICKSTART.zh-CN.md) | 是（3.10+） |
-| "另一台电脑也想跟着用"（B 机） | **B 机路线** | [docs/AI-INSTALL.zh-CN.md](docs/AI-INSTALL.zh-CN.md) §3 | 否 |
+| "另一台电脑也想跟着用"（B 机） | **B 机路线** | [docs/AI-INSTALL.zh-CN.md](docs/AI-INSTALL.zh-CN.md) §3 | 看下方音频路线 |
+
+> 🔴 **B 机的音频落地有两条路线，二选一，别同时开**：官方 VBAN Receptor（手工激活）
+> 与仓库自带的自研接收器（`windows/bmachine-receiver/`，一次装长期自启）。
+> 怎么选、怎么落地、怎么验收，一律先读 **[docs/AUDIO-ROUTES.zh-CN.md](docs/AUDIO-ROUTES.zh-CN.md)**。
+> 这两条是并存的方法，与版本号无关，不要纠结"要不要发新版"。
 
 ### zip 路线的取包方式：跑仓库里的脚本，别自己拼链接
 
@@ -65,6 +70,7 @@ FoloToy AI Passport 硬件按键 → WiFi UDP → 本机转发器 → 向目标 
 | --- | --- |
 | `hotkey_forwarder.py` | 主程序：UDP 事件循环、音频桥（VB-Cable）、按键策略（Agent 模式/输入法模式）、焦点观察器、确定性窗口找回、CDP 调度、**跨机 beacon 发现与可达性探测** |
 | `vban_sender.py` | 自研 VBAN 发送端（冻结版以 `--vban-sender` 自派发）：读 CABLE Output → UDP 推到 B 机；含僵尸流自愈与心跳 |
+| `bmachine-receiver/` | **B 机自研接收器（音频落地路线二）**：自包含目录，`setup-receiver.cmd` 一键装、守护进程常驻自启、每 3 秒补拉 UDP 6980。与路线一（官方 Receptor）二选一，见 [docs/AUDIO-ROUTES.zh-CN.md](docs/AUDIO-ROUTES.zh-CN.md) |
 | `btrigger_daemon.py` | **B 机触发助手**（纯标准库零依赖，单独冻结成 exe）：收 A 机直通的按键事件 → 在 B 机本地注入；兼作在线广播（beacon）与探测应答 |
 | `tray_icon.py` | 系统托盘（纯 ctypes，零依赖）：右下角常驻图标，托盘菜单 = 打开日志 / 退出；不可用时自动降级为无托盘运行 |
 | `udp_transport.py` | 设备侧 UDP 协议：beacon 发现、ADPCM 音频流、事件收发、令牌校验 |

@@ -1,5 +1,22 @@
 # 更新日志
 
+## 不升版本 · 2026-12-01（B 机音频落地两条路线并存，交付的是方法而非版本）
+
+**决定**：不发布 0.4.8。用户把交付物从"某个版本的安装包"改为"代码 + 方法"——
+终端用户拿到仓库地址，让 WorkBuddy / TRAE 自己读、自己选路落地。路线一/路线二
+是并存的两种做法，与版本号无关。
+
+- **新增 `windows/bmachine-receiver/`（音频落地路线二）**：联调 B 机自研 VBAN 接收器
+  源码正式并入仓库（自包含独立目录，不碰 A 机主程序与其环境）。核心三个 py
+  （`vban_receiver.py`/`bmachine_daemon.py`/`check_chain.py`）逻辑原样并入，md5 与审计一致；
+  `requirements.txt` 补了原包漏写的 `numpy`；`setup-receiver.cmd` 替代原联调机上写死
+  `C:\Users\EDY\...` 的启动 bat，改为运行时动态生成路径，换机可用。
+- **新增 `docs/AUDIO-ROUTES.zh-CN.md`**：给 AI 的两条路线决策文档——选路规则、
+  两条路各自的落地与验收、四步自检结论怎么读、为什么两条路并存。
+- **更新入口**：`AGENTS.md`（入口路由 + 架构表）、`AI-INSTALL.zh-CN.md` §3、
+  `CROSS_MACHINE.zh-CN.md` §2、`README.md` 均指向新文档，让 AI 与用户发现两条路。
+- 路线一（官方 VBAN Receptor，每次开机手工激活）仍是有效选项，未删除。
+
 ## v0.4.7 · 2026-11-30（定名规则：计算机名当显示 / 屏幕名当别名 / IP 当路由）
 
 **起因**：v0.4.6 补上 beacon 的 `screen` 后做了一次命名审计，发现"谁是谁"在

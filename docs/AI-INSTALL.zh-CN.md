@@ -204,14 +204,24 @@ B 机**不接设备**，只做两件事：接收 A 机直通过来的按键、�
    以及 `[beacon] 我的 DeskFlow 屏幕名: <名字>`。**升级后必须复查后一行**：
    v0.4.6 只找 `%APPDATA%\DeskFlow\*.ini`，而 DeskFlow 1.27 用 `Deskflow.conf`，
    所以升到 v0.4.6 也读不到、跨机依旧不通；只有 v0.4.7+ 才读得到。
-4. 🔴 **B 机必须另装 VBAN Receptor**，否则音频无处落地（缺了它，按键能通但永远没声音）：
-   - VB-CABLE 只是一块虚拟声卡，**它不会自己去收 UDP 6980 的网络音频**；
-   - 装官方 VBAN Receptor，输出设备选 `CABLE Input`，在界面里点选并激活 `Stream1`；
-   - `%APPDATA%\VBANReceptorDefault.xml` 里 `VBANStreamIn status='0'` 时改成 `'1'`；
-     **该状态进程重启后会丢**，每次重启都要重新激活；
-   - 验证：对着设备说话时 Receptor 有电平、CABLE Input 有输入。
+4. 🔴 **B 机必须做音频落地**，否则按键能通但永远没声音。VB-CABLE 只是虚拟声卡，
+   **它不会自己去收 UDP 6980 的网络音频**——要用下面两条路线之一，二选一，别同时开：
+
+   > 🔴 **先读 [docs/AUDIO-ROUTES.zh-CN.md](AUDIO-ROUTES.zh-CN.md)**，它讲清两条路怎么选、怎么落地。
+   > 版本 0.4.x 与选哪条无关——两条路现在都在仓库里。
+
+   - **路线一 · 官方 VBAN Receptor**（不想装 Python、能接受每次开机手工激活）：
+     输出设备选 `CABLE Input`，界面点选激活 `Stream1`；
+     `%APPDATA%\VBANReceptorDefault.xml` 里 `VBANStreamIn status='0'` 改成 `'1'`；
+     🔴 **该状态进程重启后会丢，每次开机都要重新激活**。
+   - **路线二 · 仓库自研接收器**（推荐，一次装长期自启）：把 `windows/bmachine-receiver/`
+     整个目录拷到 B 机 → 右键 `setup-receiver.cmd` 以管理员运行 → 双击 `check-chain.cmd`
+     自检到「情况 D」即完成。需 Python 3.10+。详见
+     [windows/bmachine-receiver/README.md](../windows/bmachine-receiver/README.md)。
+
 5. B 机装 VB-CABLE，并把系统默认麦克风切到 **CABLE Output**
-   （链路：Receptor → CABLE Input → 系统麦克风 CABLE Output → AI 工具转写）；
+   （链路：音频落地组件 → CABLE Input → 系统麦克风 CABLE Output → AI 工具转写）；
+   路线二的 `setup-receiver.cmd` 会自动设默认设备。
 6. B 机前台打开 WorkBuddy 或 Trae。
 
 A 机侧的确认：托盘右键 →「在线机」应出现 `B-PC(192.168.x.x ?)`；
@@ -251,7 +261,7 @@ B 机升级到 v0.4.5 后 `?` 会变成 `✓`（`?` = 对端旧版，不应答�
 | 程序起来几秒就没了、托盘消失、无报错 | 安全软件强杀（钩子+SendInput 特征） | 加信任区/排除项；见 A-7 |
 | 托盘有图标但按上键没反应 | 设备没上线 / 应用不在 `apps` 里 / 热键被改 | 看日志有没有"发现设备"；核对 `voice-config.json` |
 | 设备上线了但没声音（A 机本机） | 声音没进电脑 | VB-CABLE 未装/未重启；默认麦克风没切 CABLE Output |
-| **B 机按键有 `[key]` 但没声音** | **VBAN Receptor 没装或 Stream1 没激活** | B 机装 Receptor、输出选 CABLE Input、激活 Stream1；查 `VBANStreamIn status` |
+| **B 机按键有 `[key]` 但没声音** | **音频落地组件没装/没在跑**（Receptor 未激活 或 路线二接收器掉了） | 先读 [AUDIO-ROUTES.zh-CN.md](AUDIO-ROUTES.zh-CN.md)：路线一查 Receptor/CABLE Input/Stream1/`VBANStreamIn status`；路线二跑 `check-chain.cmd` 看属于情况 A/B/C/D |
 | **有电平、在录音，但输入框空白** | **WorkBuddy 的 AudioContext 失效**（长跑后出现过，重启即恢复） | **先重启 WorkBuddy**，别先去改采样率/独占模式/隐私权限 |
 | 应用在录音但不出字 | 转写服务或输入框焦点 | 看日志有没有"已收到设备首个音频块"；先在记事本测 |
 | 跨机探测 ✓ 但按键不出字、B 机无 `[key]` | 屏幕名 ≠ 计算机名（v0.4.5/0.4.6） | **A、B 两端都升到 v0.4.7+**；看 B 机 `[beacon] 我的 DeskFlow 屏幕名` 有没有出现 |

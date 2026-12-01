@@ -144,6 +144,11 @@ https://github.com/Barrylaiheng/folo-ai-passport-voice-agent
 - 托盘「在线机」一行就是现场状态：`主机名(192.168.x.x ✓)`；
   `✓` 通 / `✗` 曾经通过现在不通（已暂停推流）/ `?` 对端是旧版或探测被单向拦（**不是故障**，照常推流）。
 - 注入用 `keybd_event`（VK 方式）：实测 WorkBuddy 录音键只认 VK 注入；注入前还会自动找回激活 Agent 窗口。
+- 🔴 **B 机音频落地有两条路线，二选一**（都写 `CABLE Input`，别同时开）：官方 VBAN Receptor
+  （每次开机手工激活），或仓库自带自研接收器 `windows/bmachine-receiver/`
+  （`setup-receiver.cmd` 一次装、开机自启、每 3 秒补拉，长期免维护，需 Python）。
+  怎么选、怎么落地见 **[docs/AUDIO-ROUTES.zh-CN.md](docs/AUDIO-ROUTES.zh-CN.md)**——
+  两条路是并存的方法，与版本号无关。
 
 详细原理与排错见 [docs/CROSS_MACHINE.zh-CN.md](docs/CROSS_MACHINE.zh-CN.md)。
 
@@ -228,6 +233,7 @@ https://github.com/Barrylaiheng/folo-ai-passport-voice-agent
 | 文档 | 讲什么 |
 | --- | --- |
 | [详细使用教程](docs/QUICKSTART.zh-CN.md) | **输入法模式**（上游原版流程：微信输入法 + EXE 应用包），含固件烧录、设备配网、VB-CABLE 详解——只想用输入法模式的看它 |
+| **[B 机音频落地：两条路线](docs/AUDIO-ROUTES.zh-CN.md)** | **官方 Receptor vs 自研接收器怎么选**：选路规则、两条路的落地与四步自检——B 机没声音先看它 |
 | [跨机使用指南](docs/CROSS_MACHINE.zh-CN.md) | 两台电脑共用一枚设备：跟随焦点自动直通、**重启/换网自愈范围表**、排错四步 |
 | [常见故障排查](docs/TROUBLESHOOTING.zh-CN.md) | 快捷键 / 端口 / 设备发现 / 网络问题 / 多机场景，两种模式通用 |
 | [问题与教训沉淀](docs/ISSUES.zh-CN.md) | **已经踩过并修好的坑**：现象 → 根因 → 修复 → 防复发检查项 |

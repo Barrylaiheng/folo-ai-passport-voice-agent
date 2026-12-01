@@ -37,9 +37,16 @@
    - 放行防火墙入站 UDP 33334（规则名 "AI Passport btrigger"）；
    - 注册登录自启（重启后自动接管）；
    - 显示本机局域网 IP（仅核对信息用，**不需要填到任何地方**）。
-2. 确认系统麦克风（设置 → 声音 → 输入）选 **CABLE Output (VB-Audio Virtual Cable)**。
-   没装 VB-Cable 先从 vb-audio.com/Cable 安装。
-3. 前台打开 WorkBuddy 或 Trae。完成——这台机从此自动可用。
+2. 🔴 **音频落地：两条路线二选一，别同时开**（都写 `CABLE Input`）：
+   - **路线一 · 官方 VBAN Receptor**：装官方软件、输出选 `CABLE Input`、激活 `Stream1`；
+     ⚠️ 每次开机要重新激活。
+   - **路线二 · 仓库自研接收器（推荐）**：把 `windows/bmachine-receiver/` 拷到 B 机，
+     右键 `setup-receiver.cmd` 以管理员运行，双击 `check-chain.cmd` 验到「情况 D」。
+     一次装、开机自启、每 3 秒补拉，长期免维护（需 Python 3.10+）。
+   选路规则与完整步骤见 **[docs/AUDIO-ROUTES.zh-CN.md](AUDIO-ROUTES.zh-CN.md)**。
+3. 确认系统麦克风（设置 → 声音 → 输入）选 **CABLE Output (VB-Audio Virtual Cable)**
+   ——路线二的 `setup-receiver.cmd` 已自动设好。没装 VB-Cable 先从 vb-audio.com/Cable 安装（装完重启）。
+4. 前台打开 WorkBuddy 或 Trae。完成——这台机从此自动可用。
 
 > 想停掉：任务管理器结束 `AI-Passport-btrigger-v0.4.5.exe`；
 > 彻底卸载再删 `shell:startup` 里的 `btrigger_daemon.bat`。

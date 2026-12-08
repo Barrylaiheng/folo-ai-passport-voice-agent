@@ -877,6 +877,20 @@ class Forwarder:
         self.apps = list(getattr(args, "apps", None) or [])
         self.send_key = str(getattr(args, "send_key", "enter") or "enter")
         self.stop_on_release = bool(getattr(args, "stop_on_release", True))
+        # 路线A·全局键兜底(v0.4.8): 前台不属于任何已启用应用时, 注入一个系统级
+        # 语音键(默认 ctrl+win = 微信4.1.8+ 全局语音转文字), 让"没配键"的软件
+        # 也能用。默认开; enabled=false 则退回旧的"确定性找回"行为。
+        fb = getattr(args, "voice_fallback", None) or {}
+        self.voice_fallback_enabled = bool(fb.get("enabled", True)) if isinstance(fb, dict) else True
+        self.voice_fallback_key = str((fb.get("key") or "ctrl+win") if isinstance(fb, dict) else "ctrl+win")
+        self.voice_fallback_mode = str((fb.get("mode") or "hold") if isinstance(fb, dict) else "hold")
+        # 勾选栏状态: name -> enabled。缺省视为启用(向后兼容老配置没有 enabled 字段)。
+        self._app_enabled = {}
+        for a in self.apps:
+            if isinstance(a, dict):
+                nm = str(a.get("name") or a.get("title_contains") or "")
+                if nm:
+                    self._app_enabled[nm] = bool(a.get("enabled", True))
         # 跨机触发(方案a·跟随 DeskFlow 焦点, 2026-10-28 重构): 事件去向不再由
         # 人工配置/托盘配对决定, 而是跟随 DeskFlow 当前焦点屏幕 —— 人坐在哪台
         # 电脑前(DeskFlow 键鼠切到哪台屏), 设备语音就落到哪台机: 焦点在本机 →
@@ -1357,6 +1371,14 @@ class Forwarder:
         hwnd, title = get_foreground_window_title()
         exe = get_foreground_process_name()
         app = self._match_app(title, exe) if hwnd else None
+        # 勾选栏禁用(v0.4.8): 命中的应用被禁用 → 视为未命中, 不唤醒它。
+        # 必须在注入分支之前统一处理, 否则有专属键的 App(WorkBuddy)会绕过。
+        if app is not None:
+            _dn = str(app.get("name") or app.get("title_contains") or "")
+            if _dn and self._app_enabled.get(_dn, True) is False:
+                print(f"[voice-key] 前台 {title!r} 命中应用 {_dn!r} "
+                      f"但勾选栏已禁用; 视为未命中")
+                app = None
         fg_app = app  # 前台命中时 app 即它; 找回场景 app 会被换成目标 Agent
         # === CDP 快速路径(可选优化, 非依赖): 直接点麦克风, 不必切窗口/抢焦点 ===
         # 触发条件: ①前台就是配了 cdp_port 的应用; ②上一拍正是 CDP 开录的
@@ -1369,6 +1391,21 @@ class Forwarder:
             return
         if not app or not app.get("voice_key"):
             thief = exe.rsplit(chr(92), 1)[-1] if exe else "?"
+            # 路线A(全局键兜底): 前台命中了"用兜底键的应用"(如微信/企微/豆包,
+            # 它们在 apps 里标了 use_fallback) 或压根没命中任何应用时, 注入
+            # 系统级语音键, 让软件自己录音转写 —— 不再强行切回 WorkBuddy。
+            # 命中应用但被勾选栏禁用(enabled=false) → 视为不唤醒, 直接跳过。
+            use_fb = (self.voice_fallback_enabled
+                      and (not app or bool(app.get("use_fallback"))))
+            if use_fb:
+                vk_fb = self.voice_fallback_key
+                if self.voice_fallback_mode == "hold":
+                    self._press_hold_voice_key(vk_fb, action)
+                else:
+                    self._tap_key(vk_fb, action)
+                print(f"[voice-key] 前台 {title!r} → 全局键兜底 {vk_fb} "
+                      f"({self.voice_fallback_mode}, 开录)")
+                return
             print(f"[voice-key] 前台 {title!r}(进程 {thief!r}) "
                   f"不是已配置 Agent, 确定性找回...")
             # ① 焦点观察器锚定的"用户最近在用的 Agent"
@@ -2145,6 +2182,8 @@ def main():
     # 跨机直通配置(事件簿 §11.3): 仅配置文件提供, 不设命令行入口(做减法)。
     # {"target": "192.168.110.209", "port": 33334, "token": ""} → target 非空启用。
     args.cross_trigger = cfg.get("cross_trigger") or {}
+    # 路线A·全局键兜底(v0.4.8): 仅配置文件提供, 不设命令行入口(做减法)。
+    args.voice_fallback = cfg.get("voice_fallback") or {}
 
     if args.diagnose:
         from diagnose_voice import main as diagnose
@@ -2327,7 +2366,8 @@ def main():
                 _ico = _cand
         if start_tray(_ico, log_path=_log_path, on_quit=_on_tray_quit,
                       menu_fn=_tray_menu,
-                      callbacks={"cfg": _on_cfg, "scan": _on_scan},
+                      callbacks={"cfg": _on_cfg, "scan": _on_scan,
+                                 "toggle": _on_toggle_app},
                       balloon=("AI 护照语音已启动",
                                "长按设备 UP 键说话, 文字自动进当前窗口。"
                                "语音自动跟随 DeskFlow 焦点: 人在哪台电脑, "
@@ -2591,6 +2631,42 @@ def _on_cfg():
             pass
 
 
+def _on_toggle_app(idx):
+    """勾选栏点击: 切换 apps[idx].enabled, 内存即时生效 + 写回配置文件。
+
+    索引与 _tray_menu 的 apps 枚举一致。写回时保留配置其他字段; 若用户用的是
+    出厂 example(无 voice-config.json), 则先落一份完整配置再改, 避免下次启动
+    又回退 example 丢失勾选状态。
+    """
+    try:
+        apps = getattr(fwd, "apps", []) or []
+        if idx < 0 or idx >= len(apps):
+            return
+        app = apps[idx]
+        nm = str(app.get("name") or app.get("title_contains") or f"应用{idx+1}")
+        new_val = not fwd._app_enabled.get(nm, True)
+        app["enabled"] = new_val
+        fwd._app_enabled[nm] = new_val
+        print(f"[tray] 应用 {nm!r} → {'允许唤醒' if new_val else '禁用'}")
+        cfg_path = _config_path()
+        cfg = {}
+        if os.path.isfile(cfg_path):
+            try:
+                with open(cfg_path, encoding="utf-8-sig") as f:
+                    cfg = json.load(f) or {}
+            except Exception:
+                cfg = {}
+        cfg_apps = cfg.get("apps")
+        if isinstance(cfg_apps, list) and idx < len(cfg_apps):
+            cfg_apps[idx]["enabled"] = new_val
+        else:
+            cfg["apps"] = apps  # 之前无用户配置, 落一份含全部勾选态的
+        with open(cfg_path, "w", encoding="utf-8") as f:
+            json.dump(cfg, f, ensure_ascii=False, indent=2)
+    except Exception as e:
+        print(f"[tray] 切换应用勾选失败: {e}")
+
+
 def _on_scan():
     """托盘"重新扫描": 清空 discovered, 重新监听 beacon。"""
     if getattr(fwd, "discovered", None) is not None:
@@ -2599,8 +2675,8 @@ def _on_scan():
 
 
 def _tray_menu():
-    """结构化托盘菜单(状态三段 + 动作)。方案a: 只观测, 无需手动配对/切换。"""
-    from tray_icon import IDM_CFG, IDM_SCAN
+    """结构化托盘菜单(状态 + 应用勾选栏 + 动作)。方案a: 只观测, 无需配对。"""
+    from tray_icon import IDM_CFG, IDM_SCAN, IDM_TOGGLE_BASE
     status = []
     try:
         age = time.time() - getattr(fwd, "_last_hello_at", -1e9)
@@ -2649,7 +2725,27 @@ def _tray_menu():
                                             else "未就绪"))
     except Exception:
         pass
-    actions = [(IDM_CFG, "打开配置文件…"), (IDM_SCAN, "重新扫描在线机")]
+    try:
+        if getattr(fwd, "apps", None):
+            status.append("唤醒白名单 (勾选=允许):")
+    except Exception:
+        pass
+    actions = []
+    # 应用勾选栏(v0.4.8): ✓=允许唤醒, ✗=禁用; 点击即切换, 写回配置即时生效。
+    # 用文本前缀而非 Win32 MF_CHECKED: 跨平台可测、状态一眼可见。
+    try:
+        apps = getattr(fwd, "apps", []) or []
+        for i, a in enumerate(apps):
+            if not isinstance(a, dict):
+                continue
+            nm = str(a.get("name") or a.get("title_contains") or f"应用{i+1}")
+            mark = "✓" if fwd._app_enabled.get(nm, True) else "✗"
+            tag = " ·全局键" if a.get("use_fallback") else ""
+            actions.append((IDM_TOGGLE_BASE + i, f"{mark} {nm}{tag}"))
+    except Exception:
+        pass
+    actions.append((IDM_CFG, "打开配置文件…"))
+    actions.append((IDM_SCAN, "重新扫描在线机"))
     pairs = []  # 方案a: 焦点跟随自动路由, 无手动配对
     return {"status": status, "actions": actions, "pairs": pairs}
 

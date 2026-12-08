@@ -1,8 +1,9 @@
-AI Passport 随身语音 · Agent 模式  v0.4.7
+AI Passport 随身语音 · 全品类语音键  v0.4.8
 ========================================
 
-把 FoloToy AI Passport（巴掌大的语音小钥匙）变成 WorkBuddy / Trae 等 AI 应用的无线语音键：
-按住设备上键说话 → 松开自动转写进聊天框 → 短按下键发送。
+把 FoloToy AI Passport（巴掌大的语音小钥匙）变成几乎任意电脑软件的无线语音键：
+按住设备上键说话 → 松开自动转写进当前输入框 → 短按下键发送。
+WorkBuddy / Trae 用专属键；微信 / 企微 / 豆包 / Kimi 等用一个系统全局键通吃，无需逐个适配。
 
 【推荐：把仓库地址给 AI 助手，让它装】
 https://github.com/Barrylaiheng/folo-ai-passport-voice-agent
@@ -13,15 +14,18 @@ https://github.com/Barrylaiheng/folo-ai-passport-voice-agent
 
 不想用 AI 也行，自己装就三件事：
 1. 装 VB-CABLE 虚拟声卡（官网 vb-audio.com/Cable，免费，装完必须重启一次电脑）；
-2. 双击本目录的 AI-Passport-Voice-v0.4.7.exe（无窗口，右下角出现托盘图标即成功）；
-3. 设备烧「随身语音」固件 → 设备打开「AI语音」→ 点进 WorkBuddy/Trae 聊天框
+2. 双击本目录的 AI-Passport-Voice-v0.4.8.exe（无窗口，右下角出现托盘图标即成功）；
+3. 设备烧「随身语音」固件 → 设备打开「AI语音」→ 点进任意聊天输入框
    → 按住上键说话 → 松开出字 → 下键发送。
 
-日常使用：托盘图标常驻（无窗口）。光标停在 WorkBuddy/Trae 聊天框 →
-按住设备上键说话 → 松开出字 → 下键发送。
+日常使用：托盘图标常驻（无窗口）。光标停在哪个软件 → 按住设备上键说话 → 松开出字。
+- WorkBuddy / Trae 走它们自己的语音键（有 AI 整理）。
+- 其它软件（微信/企微/钉钉/飞书/豆包/Kimi/记事本…）走全局键 ctrl+win 出字。
+  前提：那台机装了微信 4.1.8+ 或豆包输入法等支持全局语音键的软件。
+- 右键托盘 →「唤醒白名单」勾选控制允许用哪些软件；不想让某个响应就取消勾选。
 
 【本目录里有什么】
-- AI-Passport-Voice-v0.4.7.exe   主程序（双击即可运行，无窗口，右下角托盘常驻）
+- AI-Passport-Voice-v0.4.8.exe   主程序（双击即可运行，无窗口，右下角托盘常驻）
 - 给AI的装机清单.md              ★ 给你的 AI 助手看这个（也可以直接看仓库里的 AGENTS.md）
 - voice-config.json              配置（要接别的 AI 应用才需要改）
 - passport-voice.ico             托盘图标
@@ -34,16 +38,20 @@ https://github.com/Barrylaiheng/folo-ai-passport-voice-agent
 然后那台机也要装 VB-CABLE 并把默认麦克风选成 CABLE Output。
 A 机托盘右键「在线机」能看到它。
 
-【本版本 v0.4.7 要点（名字口径统一 + 本机判定修复）】
-- 一台机器其实有好几个名字：DeskFlow 屏幕名（安装时随手起）、Windows 计算机名、IP。
-  本版起口径固定：**计算机名**是显示/核对的标准，屏幕名只是别名，IP 只负责投递。
-- 修掉一个长期存在的误报：屏幕名与计算机名不同时，鼠标切回本机会被记成
-  「焦点机不在线」（功能靠兜底侥幸没错，但日志一直误导人）；现在两个名字都算本机。
-  同时也堵住了"局域网里有同名机 → 按键投到别人电脑"的风险。
-- B 机读屏幕名改到 DeskFlow 1.27 的主配置 `Deskflow.conf`（`[core] computerName`），
-  并补上 `%LOCALAPPDATA%` 与 `*.conf` —— 上一版只找 `.ini`，在 1.27 上可能读不到，等于没修。
-- 名字对不上时，A 机日志直接给三个处理办法（升级 B 机 > 配 screen_map > 最后才改名）。
-  **不要**为了对齐去改 DeskFlow 屏幕名：它被服务端布局表引用，改了 DeskFlow 自己会连不上。
+【本版本 v0.4.8 要点（全品类语音键 + 勾选白名单）】
+- 新增「全局键兜底」：光标在没单独配键的软件上时，注入一个系统全局语音键（默认 ctrl+win，
+  即微信 4.1.8+ 的全局语音转文字）。装一次，微信/企微/钉钉/飞书/豆包/Kimi/记事本通吃。
+- 托盘右键多了一组「唤醒白名单」勾选：勾上=允许唤醒，不勾=不响应，可多选。默认全勾。
+  担心某个软件被误唤醒就取消它的勾选。WorkBuddy/Trae 仍走专属键，保留其 AI 整理。
+- 想关掉全品类兜底：把 voice-config.json 里 voice_fallback.enabled 改成 false，
+  就退回"只唤醒已配键应用"的老行为。
+- 键位冲突提醒：飞书/钉钉/豆包输入法默认语音键都是右 Alt，同机装多个会打架；
+  本版默认 ctrl+win 冲突面小。装机时让 AI 按你实际用的软件核对键位。
+
+【v0.4.7 回顾（名字口径统一 + 本机判定修复）】
+- 一台机器有好几个名字：DeskFlow 屏幕名、Windows 计算机名、IP。
+  计算机名是显示/核对标准，屏幕名只是别名，IP 只负责投递。B 机读屏幕名走 DeskFlow 1.27
+  主配置 Deskflow.conf 的 [core] computerName。名字对不上不要去改屏幕名（DeskFlow 会连不上）。
 
 【排错】
 托盘菜单 → 打开日志 看 forwarder.log（B 机助手日志在同目录 btrigger.log）。

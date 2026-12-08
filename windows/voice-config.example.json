@@ -4,9 +4,18 @@
   "udp_port": 33333,
   "device_ip": "",
   "stop_on_release": true,
+  "voice_fallback": {
+    "enabled": true,
+    "key": "ctrl+win",
+    "mode": "hold",
+    "note": "前台不属于下面任何已勾选应用时，注入这个系统级语音键(微信4.1.8+的Ctrl+Win全局语音转文字/或豆包输入法键)。enabled=false则关闭全品类兜底，退回只唤醒已配置应用。"
+  },
   "apps": [
-    {"title_contains": "WorkBuddy", "exe_contains": "WorkBuddy", "voice_key": "ctrl+d", "stop_on_release": true},
-    {"title_contains": "Trae", "exe_contains": "Trae CN", "voice_key": "alt+v", "stop_on_release": true, "cdp_port": 9222}
+    {"name": "WorkBuddy", "title_contains": "WorkBuddy", "exe_contains": "WorkBuddy", "voice_key": "ctrl+d", "stop_on_release": true, "enabled": true},
+    {"name": "Trae", "title_contains": "Trae", "exe_contains": "Trae CN", "voice_key": "alt+v", "stop_on_release": true, "cdp_port": 9222, "enabled": true},
+    {"name": "微信", "title_contains": "微信", "exe_contains": "Weixin", "use_fallback": true, "enabled": true},
+    {"name": "企业微信", "title_contains": "企业微信", "exe_contains": "WXWork", "use_fallback": true, "enabled": true},
+    {"name": "豆包", "title_contains": "豆包", "exe_contains": "Doubao", "use_fallback": true, "enabled": true}
   ],
   "hotkey_key": "right-shift",
   "hotkey_mode": "hold",

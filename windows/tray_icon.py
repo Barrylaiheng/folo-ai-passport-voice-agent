@@ -63,6 +63,7 @@ IDM_QUIT = 102
 IDM_CFG = 103     # 配置跨机(B 机): 填 target IP
 IDM_SCAN = 104    # 重新扫描可配对电脑
 IDM_PAIR_BASE = 200   # 配对列表项 = IDM_PAIR_BASE + index
+IDM_TOGGLE_BASE = 300 # 应用勾选栏项 = IDM_TOGGLE_BASE + index(路线A白名单)
 
 # 状态刷新间隔(毫秒) —— tooltip 每 3 秒跟随状态变化
 STATUS_REFRESH_MS = 3000
@@ -296,6 +297,11 @@ def _handle_menu(state, cmd):
     elif IDM_PAIR_BASE <= cmd < IDM_PAIR_BASE + 100 and state.callbacks.get("pair"):
         try:
             state.callbacks["pair"](cmd - IDM_PAIR_BASE)
+        except Exception:
+            pass
+    elif IDM_TOGGLE_BASE <= cmd < IDM_TOGGLE_BASE + 100 and state.callbacks.get("toggle"):
+        try:
+            state.callbacks["toggle"](cmd - IDM_TOGGLE_BASE)
         except Exception:
             pass
     elif cmd == IDM_QUIT:

@@ -107,6 +107,9 @@
     "windows/tray_icon.py",
     "windows/udp_transport.py",
     "windows/vban_sender.py",
-    "windows/voice-config.example.json"
+    "windows/voice-config.example.json",
+    "docs/WAKE-APPS.zh-CN.md",
+    "windows/tests/test_voice_fallback.py",
+    "windows/tests/test_btrigger_fallback.py"
   ]
 }

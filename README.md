@@ -233,11 +233,12 @@ https://github.com/Barrylaiheng/folo-ai-passport-voice-agent
 | 文档 | 讲什么 |
 | --- | --- |
 | [详细使用教程](docs/QUICKSTART.zh-CN.md) | **输入法模式**（上游原版流程：微信输入法 + EXE 应用包），含固件烧录、设备配网、VB-CABLE 详解——只想用输入法模式的看它 |
+| **[唤醒哪些软件（v0.4.8）](docs/WAKE-APPS.zh-CN.md)** | **全局键兜底 + 托盘勾选白名单**：专属键 vs 全局键、ctrl+win 配置、键位冲突排雷、各软件适配现状——某软件控制不了/想换唤醒键先看它 |
 | **[B 机音频落地：两条路线](docs/AUDIO-ROUTES.zh-CN.md)** | **官方 Receptor vs 自研接收器怎么选**：选路规则、两条路的落地与四步自检——B 机没声音先看它 |
 | [跨机使用指南](docs/CROSS_MACHINE.zh-CN.md) | 两台电脑共用一枚设备：跟随焦点自动直通、**重启/换网自愈范围表**、排错四步 |
 | [常见故障排查](docs/TROUBLESHOOTING.zh-CN.md) | 快捷键 / 端口 / 设备发现 / 网络问题 / 多机场景，两种模式通用 |
 | [问题与教训沉淀](docs/ISSUES.zh-CN.md) | **已经踩过并修好的坑**：现象 → 根因 → 修复 → 防复发检查项 |
-| [v0.4.5 现状与升级指引（历史快照）](docs/STATUS-v0.4.5-zh-CN.md) | 2026-11-30 当时 A/B 升级过程记录，**非当前现状**；现状以 Releases v0.4.7 与本文为准 |
+| [v0.4.5 现状与升级指引（历史快照）](docs/STATUS-v0.4.5-zh-CN.md) | 2026-11-30 当时 A/B 升级过程记录，**非当前现状**；现状以 Releases v0.4.8 与本文为准 |
 | [开发与源码运行](docs/DEVELOPMENT.zh-CN.md) | 不用 EXE、直接跑 Python 源码 |
 | [固件附录](docs/FIRMWARE.zh-CN.md) | 本地烧录、备份与恢复 |
 | [适配说明](docs/PORTING.zh-CN.md) | 设备端功能模块与宿主接口适配 |

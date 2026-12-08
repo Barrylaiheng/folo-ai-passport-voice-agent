@@ -246,6 +246,40 @@ def tap_key(spec, action=""):
     vlog(f"[key] 注入 {spec} ({action})")
 
 
+# 全局键兜底(路线A)用长按型: 开录按下保持, 停录抬起(与 A 机 _press_hold 对齐)。
+_held_key = {"keys": None, "spec": ""}
+
+
+def press_hold_key(spec, action=""):
+    """按下并保持一组键(微信 Ctrl+Win 等"按住说话"全局语音键)。"""
+    if _held_key["keys"] is not None:
+        return  # 已按住, 防重复(漏收停录兜底)
+    keys = resolve_key_spec(spec)
+    for _n, vk, scan, ext in keys[:-1]:
+        _send_key(vk, scan, ext, up=False)
+        time.sleep(0.02)
+    _n, vk, scan, ext = keys[-1]
+    _send_key(vk, scan, ext, up=False)
+    _held_key["keys"] = keys
+    _held_key["spec"] = spec
+    vlog(f"[key] {spec} 按住(全局键兜底, 开录; {action})")
+
+
+def release_hold_key(action=""):
+    """抬起按住中的全局语音键(停录/断链/退出都须调用, 防组合键卡死)。"""
+    keys = _held_key["keys"]
+    if not keys:
+        return
+    _n, vk, scan, ext = keys[-1]
+    _send_key(vk, scan, ext, up=True)
+    for _n, vk, scan, ext in reversed(keys[:-1]):
+        _send_key(vk, scan, ext, up=True)
+    spec = _held_key["spec"]
+    _held_key["keys"] = None
+    _held_key["spec"] = ""
+    vlog(f"[key] {spec} 抬起(全局键兜底, {action or '停录'})")
+
+
 # ------------------------------------------------ 前台窗口判定 --------------
 
 def get_foreground_title():
@@ -445,6 +479,19 @@ def main():
                  "voice_key": args.voice_key}]
         vlog(f"[cfg] 无 App 路由表, 单 App 兜底: {args.app_substr!r} → "
              f"{args.voice_key!r}")
+    # 路线A·全局键兜底(v0.4.8, 与 A 机同构): 前台未命中任何已启用 App 时注入。
+    fb = {}
+    if cfg_path and os.path.isfile(cfg_path):
+        try:
+            with open(cfg_path, "r", encoding="utf-8") as f:
+                fb = (json.load(f) or {}).get("voice_fallback") or {}
+        except Exception:
+            fb = {}
+    fb_enabled = bool(fb.get("enabled", True)) if isinstance(fb, dict) else True
+    fb_key = str((fb.get("key") or "ctrl+win") if isinstance(fb, dict) else "ctrl+win")
+    fb_mode = str((fb.get("mode") or "hold") if isinstance(fb, dict) else "hold")
+    vlog(f"[cfg] 全局键兜底: {'开' if fb_enabled else '关'} "
+         f"key={fb_key} mode={fb_mode}")
 
     if args.install_startup:
         startup = os.path.join(os.environ.get("APPDATA", ""),
@@ -627,8 +674,19 @@ def main():
         name = str(ev.get("event") or "")
         if name == "voice_key":
             phase = str(ev.get("phase") or "start")
+            # 停录优先: 若开录走的是全局键兜底(hold 型), 抬键即停, 与前台是谁无关
+            # —— 全局抬键是键盘状态操作, 抢先处理避免后续找回/注入多余动作。
+            if _held_key["keys"] is not None and phase == "stop":
+                release_hold_key(f"直通 {phase}")
+                last_ref["a"] = None
+                continue
             title, exe = get_foreground_title()
             fg = match_app(apps, title, exe)
+            # 前台命中应用但被勾选栏禁用 → 不唤醒, 视为未命中
+            if fg is not None:
+                fn = str(fg.get("name") or fg.get("title_contains") or "")
+                if fn and fg.get("enabled", True) is False:
+                    fg = None
             # 停录永远回到开录的那个 App(松手前焦点被抢也不丢停录键);
             # 开录跟随前台(光标在谁那里就录进谁), 未命中才确定性找回。
             if phase == "stop" and last_ref["a"] is not None:
@@ -638,8 +696,29 @@ def main():
             else:
                 target = resolve_voice_target(apps, last_ref["a"])
             if target is None:
-                vlog(f"[evt] voice_key/{phase} 跳过: 前台 {title!r} 未配置"
-                     f"且找不到任何已配置 App 窗口")
+                # 路线A·全局键兜底: 前台不属于任何已启用 App 且无找回目标时,
+                # 注入系统级语音键(默认 ctrl+win, hold 型), 让软件自己转文字。
+                if fb_enabled:
+                    if phase == "stop":
+                        release_hold_key(f"直通 {phase}")
+                    else:
+                        if fb_mode == "hold":
+                            press_hold_key(fb_key, f"直通 {phase} 前台={title!r}")
+                        else:
+                            tap_key(fb_key, f"直通 {phase} 全局键兜底")
+                        last_ref["a"] = {"_fallback": True, "voice_key": fb_key}
+                    vlog(f"[evt] voice_key/{phase} → 全局键兜底 {fb_key}({fb_mode})")
+                else:
+                    vlog(f"[evt] voice_key/{phase} 跳过: 前台 {title!r} 未配置"
+                         f"且全局键兜底已关闭")
+                continue
+            if target.get("_fallback"):
+                # 开录时落在兜底、停录又没抢先抬键的兜底(如 stop 但 last_ref 指兜底)
+                if phase == "stop":
+                    release_hold_key(f"直通 {phase}")
+                else:
+                    press_hold_key(fb_key, f"直通 {phase}")
+                last_ref["a"] = target
                 continue
             if target is fg:
                 if args.dry_run:

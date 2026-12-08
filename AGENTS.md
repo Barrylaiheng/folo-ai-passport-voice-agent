@@ -22,7 +22,10 @@ https://github.com/Barrylaiheng/folo-ai-passport-voice-agent
 > 🔴 **B 机的音频落地有两条路线，二选一，别同时开**：官方 VBAN Receptor（手工激活）
 > 与仓库自带的自研接收器（`windows/bmachine-receiver/`，一次装长期自启）。
 > 怎么选、怎么落地、怎么验收，一律先读 **[docs/AUDIO-ROUTES.zh-CN.md](docs/AUDIO-ROUTES.zh-CN.md)**。
-> 这两条是并存的方法，与版本号无关，不要纠结"要不要发新版"。
+
+> 🔴 **"按哪个键、唤醒哪个软件"（v0.4.8 起）** 读 **[docs/WAKE-APPS.zh-CN.md](docs/WAKE-APPS.zh-CN.md)**：
+> WorkBuddy/Trae 走专属键；其它软件（微信/企微/豆包/Kimi…）走系统全局键兜底（默认 `ctrl+win`），
+> 托盘勾选栏控制允许唤醒哪些。这与音频落地是两件事，别混。用户说"某软件控制不了/被误唤醒/想换键"先看它。
 
 ### zip 路线的取包方式：跑仓库里的脚本，别自己拼链接
 

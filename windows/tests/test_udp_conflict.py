@@ -68,5 +68,34 @@ class ForeignBeaconTest(unittest.TestCase):
         self.assertEqual(second.strip(), "")
 
 
+class StaleProcessOwnerTest(unittest.TestCase):
+    """🔴 v0.4.9 打包版闪退修复: 端口占用者是"自己人"才清理。
+
+    打包成 exe 后占用 33333 的进程名是 AI-Passport-Voice-vX.exe(不含 python),
+    旧安全阀只认 python → 新版永远绑不上端口 → 闪退。必须认得打包版自己人。
+    """
+    def test_source_python_is_ours(self):
+        import hotkey_forwarder as hf
+        self.assertTrue(hf._is_our_process(r"C:\venv\Scripts\pythonw.exe"))
+        self.assertTrue(hf._is_our_process(r"C:\Python311\python.exe"))
+
+    def test_frozen_voice_exe_is_ours(self):
+        import hotkey_forwarder as hf
+        self.assertTrue(hf._is_our_process(
+            r"C:\Users\Administrator\Desktop\AI-Passport-Voice-v0.4.7.exe"))
+        self.assertTrue(hf._is_our_process("AI-Passport-Voice-v0.4.9.exe"))
+
+    def test_frozen_btrigger_exe_is_ours(self):
+        import hotkey_forwarder as hf
+        self.assertTrue(hf._is_our_process("AI-Passport-btrigger-v0.4.8.exe"))
+
+    def test_unrelated_process_not_ours(self):
+        import hotkey_forwarder as hf
+        self.assertFalse(hf._is_our_process(r"C:\Windows\System32\svchost.exe"))
+        self.assertFalse(hf._is_our_process("SomeOtherApp.exe"))
+        self.assertFalse(hf._is_our_process(""))
+        self.assertFalse(hf._is_our_process(None))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -6,16 +6,84 @@
   "stop_on_release": true,
   "voice_fallback": {
     "enabled": true,
+    "engine": "wechat",
     "key": "ctrl+win",
     "mode": "hold",
-    "note": "前台不属于下面任何已勾选应用时，注入这个系统级语音键(微信4.1.8+的Ctrl+Win全局语音转文字/或豆包输入法键)。enabled=false则关闭全品类兜底，退回只唤醒已配置应用。"
+    "note": "兜底引擎(托盘可切换): wechat=Ctrl+Win(微信4.1.8+,hold)、doubao=Space(豆包2.40+内置空格语音,需前台+输入框聚焦,hold)、winh=Win+H(系统听写,tap)。切换引擎时key/mode自动对齐。前台不属于任何已勾选应用时注入该键; enabled=false退回只唤醒已配置应用。"
   },
   "apps": [
-    {"name": "WorkBuddy", "title_contains": "WorkBuddy", "exe_contains": "WorkBuddy", "voice_key": "ctrl+d", "stop_on_release": true, "enabled": true},
-    {"name": "Trae", "title_contains": "Trae", "exe_contains": "Trae CN", "voice_key": "alt+v", "stop_on_release": true, "cdp_port": 9222, "enabled": true},
-    {"name": "微信", "title_contains": "微信", "exe_contains": "Weixin", "use_fallback": true, "enabled": true},
-    {"name": "企业微信", "title_contains": "企业微信", "exe_contains": "WXWork", "use_fallback": true, "enabled": true},
-    {"name": "豆包", "title_contains": "豆包", "exe_contains": "Doubao", "use_fallback": true, "enabled": true}
+    {
+      "name": "WorkBuddy",
+      "title_contains": "WorkBuddy",
+      "exe_contains": "WorkBuddy",
+      "voice_key": "ctrl+d",
+      "stop_on_release": true,
+      "enabled": true
+    },
+    {
+      "name": "Trae",
+      "title_contains": "Trae",
+      "exe_contains": "Trae CN",
+      "voice_key": "alt+v",
+      "stop_on_release": true,
+      "cdp_port": 9222,
+      "enabled": true
+    },
+    {
+      "name": "微信",
+      "title_contains": "微信",
+      "exe_contains": "Weixin",
+      "use_fallback": true,
+      "fallback_key": "ctrl+win",
+      "fallback_mode": "hold",
+      "enabled": true
+    },
+    {
+      "name": "QQ",
+      "title_contains": "",
+      "exe_contains": "QQNT",
+      "exe_aliases": ["QQ.exe"],
+      "voice_key": "win+alt",
+      "voice_key_mode": "hold",
+      "enabled": true
+    },
+    {
+      "name": "豆包",
+      "title_contains": "豆包",
+      "exe_contains": "Doubao",
+      "use_fallback": true,
+      "fallback_key": "space",
+      "fallback_mode": "hold",
+      "enabled": true
+    },
+    {
+      "name": "飞书",
+      "title_contains": "飞书",
+      "exe_contains": "Feishu",
+      "voice_key": "right-alt",
+      "voice_key_mode": "hold",
+      "enabled": true
+    },
+    {
+      "name": "千问",
+      "title_contains": "千问",
+      "exe_contains": "Qianwen",
+      "voice_key": "ctrl+f11",
+      "voice_key_mode": "tap",
+      "inject_method": "sendinput",
+      "inject_style": "agent",
+      "enabled": true
+    },
+    {
+      "name": "Kimi",
+      "title_contains": "Kimi",
+      "exe_contains": "Kimi",
+      "voice_key": "ctrl+f10",
+      "voice_key_mode": "hold",
+      "inject_method": "sendinput",
+      "inject_style": "agent",
+      "enabled": true
+    }
   ],
   "hotkey_key": "right-shift",
   "hotkey_mode": "hold",

@@ -6,6 +6,7 @@
   2. 重复 press 不重复按(防漏收停录)
   3. release_hold_key 抬起组合键(逆序), 状态复位
   4. 无按下时 release 是安全的 no-op
+  5. 勾选栏禁用成对标志 (v0.4.8.1: 开录跳过→停录跳过, 标志复位)
 """
 import os
 import sys
@@ -21,10 +22,12 @@ class TestBtriggerHoldKey(unittest.TestCase):
     def setUp(self):
         bd._held_key["keys"] = None
         bd._held_key["spec"] = ""
+        bd._disabled_skipped["on"] = False
 
     def tearDown(self):
         bd._held_key["keys"] = None
         bd._held_key["spec"] = ""
+        bd._disabled_skipped["on"] = False
 
     def test_press_holds(self):
         with mock.patch.object(bd, "_send_key") as send:

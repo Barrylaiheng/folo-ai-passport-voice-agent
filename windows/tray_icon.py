@@ -52,6 +52,7 @@ WM_QUIT = 0x0012
 MF_STRING = 0x00000000
 MF_GRAYED = 0x00000001
 MF_SEPARATOR = 0x00000800
+MF_POPUP = 0x00000010   # 级联子菜单: uIDNewItem 位置传子菜单句柄
 TPM_RETURNCMD = 0x0100
 TPM_RIGHTBUTTON = 0x0002
 IDI_APPLICATION = 32512
@@ -62,8 +63,16 @@ IDM_LOG = 101
 IDM_QUIT = 102
 IDM_CFG = 103     # 配置跨机(B 机): 填 target IP
 IDM_SCAN = 104    # 重新扫描可配对电脑
+IDM_DETECT = 105  # 检测配对: 重新扫描已装软件+版本+声卡, 刷新状态行
+IDM_ENGINE = 106  # 切换兜底引擎(豆包/微信/Win+H), 循环
+IDM_SETTINGS = 107  # 首屏唯一入口"改设置、换软件": 指向级联子菜单(收全部配置项)
+IDM_GUIDE_BASE = 110  # 待配软件的引导项 = IDM_GUIDE_BASE + index(打开设置页)
 IDM_PAIR_BASE = 200   # 配对列表项 = IDM_PAIR_BASE + index
 IDM_TOGGLE_BASE = 300 # 应用勾选栏项 = IDM_TOGGLE_BASE + index(路线A白名单)
+
+# 菜单分组分隔符: menu_fn 的 actions 里放 (0, MENU_SEPARATOR), 渲染成 MF_SEPARATOR。
+# 用哨兵字符串而非 None, 兼容只做字符串匹配的测试/调用方(None 会让 `x in lab` 报错)。
+MENU_SEPARATOR = "\x00sep"
 
 # 状态刷新间隔(毫秒) —— tooltip 每 3 秒跟随状态变化
 STATUS_REFRESH_MS = 3000
@@ -157,7 +166,7 @@ class _TrayState:
         self.on_quit = on_quit
         self.tooltip = (tooltip or "AI Passport 语音")[:127]
         self.status_fn = status_fn      # -> list[str], 菜单逐行显示的实时状态(旧)
-        self.menu_fn = menu_fn          # -> dict{status,actions,pairs}, 结构化菜单(新)
+        self.menu_fn = menu_fn          # -> dict{status,actions,groups}, 唯一菜单
         self.balloon = balloon          # (title, text) 启动气泡, 只弹一次
         self.callbacks = callbacks or {}  # {cmd_id: func} 动作回调(cfg/scan/pair)
         self.balloon_shown = False
@@ -227,23 +236,94 @@ def _show_balloon(state):
     state.balloon_shown = True
 
 
+def _dispatch_action(state, cmd):
+    """执行一个菜单动作对应的回调(**不含退出**), 返回是否命中。
+
+    v0.4.13: 菜单点击后就关(回归 Windows 原生肌肉记忆), 这里由 _handle_menu
+    唯一调用, 不再有"保持展开时就地执行"的路径。所有回调异常都吞掉。
+    """
+    if cmd == IDM_LOG and state.log_path:
+        try:
+            os.startfile(state.log_path)
+        except OSError:
+            pass
+        return True
+    cb, args = None, ()
+    if cmd == IDM_CFG:
+        cb = state.callbacks.get("cfg")
+    elif cmd == IDM_SCAN:
+        cb = state.callbacks.get("scan")
+    elif cmd == IDM_DETECT:
+        cb = state.callbacks.get("detect")
+    elif cmd == IDM_ENGINE:
+        cb = state.callbacks.get("engine")
+    elif IDM_GUIDE_BASE <= cmd < IDM_GUIDE_BASE + 50:
+        cb, args = state.callbacks.get("guide"), (cmd - IDM_GUIDE_BASE,)
+    elif IDM_PAIR_BASE <= cmd < IDM_PAIR_BASE + 100:
+        cb, args = state.callbacks.get("pair"), (cmd - IDM_PAIR_BASE,)
+    elif IDM_TOGGLE_BASE <= cmd < IDM_TOGGLE_BASE + 100:
+        cb, args = state.callbacks.get("toggle"), (cmd - IDM_TOGGLE_BASE,)
+    if cb:
+        try:
+            cb(*args)
+        except Exception:
+            pass
+        return True
+    return False
+
+
+def _append_group(user32, parent, group):
+    """把一个二级分组渲染成原生级联子菜单(MF_POPUP)。
+
+    group = (父项label, [(id, label) | (0, MENU_SEPARATOR)
+                         | (IDM_STATUS, 灰字说明), ...])。
+    返回创建的子菜单句柄, 供父菜单销毁后一并 DestroyMenu。
+    """
+    label, items = group
+    sub = user32.CreatePopupMenu()
+    if not sub:
+        return None
+    for aid, text in items:
+        if text == MENU_SEPARATOR:
+            user32.AppendMenuW(sub, MF_SEPARATOR, 0, None)
+        elif aid == IDM_STATUS:
+            # 二级菜单里的说明行(副机/IP/推流): 灰字不可点, 与首屏状态同语义
+            user32.AppendMenuW(sub, MF_STRING | MF_GRAYED, IDM_STATUS, str(text))
+        else:
+            user32.AppendMenuW(sub, MF_STRING, aid, str(text))
+    # uIDNewItem 位置传子菜单句柄; MF_STRING 仅表示 label 是字符串
+    user32.AppendMenuW(parent, MF_POPUP | MF_STRING, sub, str(label))
+    return sub
+
+
 def _show_menu(state):
-    """弹出托盘菜单, 返回选中的命令 ID(0=未选)。新: 支持 menu_fn 结构化(状态+动作+配对列表)。"""
+    """弹出托盘菜单, 返回选中命令 ID(0=未选)。
+
+    v0.4.13 极简重构(推翻 v0.4.11/12 的"菜单不关"花活):
+    - 单入口: 左右键弹同一个菜单, 不再分状态卡/完整菜单;
+    - 点完就关: 回归 Windows 原生菜单肌肉记忆, 不做就地重弹;
+    - 首屏只有状态行 + 顶层入口, 配置/勾选/检测收进 groups 二级菜单。
+
+    menu_fn 返回 dict{status, actions, groups, pairs}:
+      status  = [str] 状态行(灰字, 不可点)
+      actions = [(id, label)] 顶层动作项
+      groups  = [(父label, [(id, label)...])] 原生级联子菜单
+      pairs   = [(ip, host)] 配对项
+    缺字段时按空处理, 兼容旧调用方。
+    """
     user32 = ctypes.windll.user32
     menu = user32.CreatePopupMenu()
     if not menu:
         return 0
+    submenus = []
     try:
-        # 标题行(灰字)
-        user32.AppendMenuW(menu, MF_STRING | MF_GRAYED, IDM_STATUS,
-                           "AI Passport · 随身 AI 语音")
-        # 状态/动作/配对列表: 优先 menu_fn(结构化), 回退旧 status_fn(纯状态行)
-        status_lines, actions, pairs = [], [], []
+        status_lines, actions, groups, pairs = [], [], [], []
         if state.menu_fn:
             try:
                 md = state.menu_fn() or {}
                 status_lines = md.get("status", []) or []
                 actions = md.get("actions", []) or []
+                groups = md.get("groups", []) or []
                 pairs = md.get("pairs", []) or []
             except Exception:
                 status_lines = _status_lines(state)
@@ -252,22 +332,28 @@ def _show_menu(state):
         for line in status_lines:
             user32.AppendMenuW(menu, MF_STRING | MF_GRAYED, IDM_STATUS,
                                "　" + str(line))
-        user32.AppendMenuW(menu, MF_SEPARATOR, 0, None)
-        # 可点击动作项(配置跨机 / 重新扫描)
+        if status_lines:
+            user32.AppendMenuW(menu, MF_SEPARATOR, 0, None)
         for aid, label in actions:
-            user32.AppendMenuW(menu, MF_STRING, aid, str(label))
-        # 可点击配对列表(B 机发现)
+            if label == MENU_SEPARATOR:
+                user32.AppendMenuW(menu, MF_SEPARATOR, 0, None)
+            else:
+                user32.AppendMenuW(menu, MF_STRING, aid, str(label))
+        for group in groups:
+            sub = _append_group(user32, menu, group)
+            if sub:
+                submenus.append(sub)
         for i, (ip, host) in enumerate(pairs):
             user32.AppendMenuW(menu, MF_STRING, IDM_PAIR_BASE + i,
                                "　配对 → %s (%s)" % (host, ip))
-        if actions or pairs:
+        if actions or groups or pairs:
             user32.AppendMenuW(menu, MF_SEPARATOR, 0, None)
         if state.log_path and os.path.isfile(state.log_path):
             user32.AppendMenuW(menu, MF_STRING, IDM_LOG, "打开日志")
         user32.AppendMenuW(menu, MF_STRING, IDM_QUIT, "退出")
+        # KB135788: TrackPopupMenu 前必须 SetForegroundWindow, 否则菜单不消失
         pt = wt.POINT()
         user32.GetCursorPos(ctypes.byref(pt))
-        # KB135788: TrackPopupMenu 前必须 SetForegroundWindow, 否则菜单不消失
         user32.SetForegroundWindow(state.hwnd)
         cmd = user32.TrackPopupMenu(
             menu, TPM_RETURNCMD | TPM_RIGHTBUTTON,
@@ -276,35 +362,13 @@ def _show_menu(state):
         return cmd
     finally:
         user32.DestroyMenu(menu)
+        for sub in submenus:
+            user32.DestroyMenu(sub)
 
 
 def _handle_menu(state, cmd):
-    if cmd == IDM_LOG and state.log_path:
-        try:
-            os.startfile(state.log_path)
-        except OSError:
-            pass
-    elif cmd == IDM_CFG and state.callbacks.get("cfg"):
-        try:
-            state.callbacks["cfg"]()
-        except Exception:
-            pass
-    elif cmd == IDM_SCAN and state.callbacks.get("scan"):
-        try:
-            state.callbacks["scan"]()
-        except Exception:
-            pass
-    elif IDM_PAIR_BASE <= cmd < IDM_PAIR_BASE + 100 and state.callbacks.get("pair"):
-        try:
-            state.callbacks["pair"](cmd - IDM_PAIR_BASE)
-        except Exception:
-            pass
-    elif IDM_TOGGLE_BASE <= cmd < IDM_TOGGLE_BASE + 100 and state.callbacks.get("toggle"):
-        try:
-            state.callbacks["toggle"](cmd - IDM_TOGGLE_BASE)
-        except Exception:
-            pass
-    elif cmd == IDM_QUIT:
+    """处理 _show_menu 返回的命令(v0.4.13: 点完就关, 每条命令在这里分发一次)。"""
+    if cmd == IDM_QUIT:
         shell32 = ctypes.windll.shell32
         if state.nid:
             shell32.Shell_NotifyIconW(NIM_DELETE, ctypes.byref(state.nid))
@@ -314,6 +378,9 @@ def _handle_menu(state, cmd):
             except Exception:
                 os._exit(0)
         os._exit(0)
+    elif cmd:
+        # 兜底: 直接调用本函数(绕过 _show_menu)时仍能分发。正常菜单路径不会走到。
+        _dispatch_action(state, cmd)
 
 
 def _wnd_proc_factory(state):
@@ -330,6 +397,7 @@ def _wnd_proc_factory(state):
         if msg == WM_APP_TRAY and lparam in (WM_RBUTTONUP, WM_LBUTTONUP,
                                              WM_LBUTTONDBLCLK):
             _refresh_tooltip(state)          # 打开菜单前也刷一遍, 保证最新
+            # v0.4.13: 单入口 —— 左右键/双击弹同一个菜单, 点完就关。
             _handle_menu(state, _show_menu(state))
             return 0
         if msg == WM_DESTROY:
@@ -395,6 +463,7 @@ def start_tray(ico_path, log_path=None, on_quit=None,
 
     status_fn: 无参函数, 返回 list[str] 实时状态行(菜单逐行显示,
                第一行同时进 tooltip)。
+    menu_fn:   无参 → dict{status,actions,groups,pairs}, 唯一菜单(v0.4.13)。
     balloon:   (标题, 正文) 启动后弹一次气泡通知, None = 不弹。
     """
     if os.name != "nt":

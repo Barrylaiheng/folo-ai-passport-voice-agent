@@ -1,6 +1,6 @@
 # 随身语音开发与测试
 
-本仓库只包含本功能的代码。普通用户按 [使用教程](QUICKSTART.zh-CN.md) 使用 EXE；设备固件到官网获取。本仓库不含整机入口、BSP、共享 UI 或其他应用，不提供整机 `idf.py build`。
+本仓库只包含本功能的代码。普通用户按 [使用教程](../QUICKSTART.zh-CN.md) 使用 EXE；设备固件到官网获取。本仓库不含整机入口、BSP、共享 UI 或其他应用，不提供整机 `idf.py build`。
 
 ## Windows 源码运行
 
@@ -33,6 +33,6 @@ bash tools/test-host.sh
 
 ## 设备代码移植
 
-设备端源码来源于已验证固件的 Voice 应用目录，算法和状态机未为这次拆分改写。应用模块依赖 ESP-IDF 5.5.3、FreeRTOS、LVGL 9.5，以及由宿主实现的硬件和 UI 接口。详细边界见 [PORTING](PORTING.zh-CN.md)。
+设备端源码来源于已验证固件的 Voice 应用目录，算法和状态机未为这次拆分改写。应用模块依赖 ESP-IDF 5.5.3、FreeRTOS、LVGL 9.5，以及由宿主实现的硬件和 UI 接口。详细边界见 [PORTING](../PORTING.zh-CN.md)。
 
 如想在自己的固件集成，先接入纯状态机与协议，再提供录音、UDP、按键和显示生命周期。不要把缺少的整机文件从私有仓库复制进公开 PR；新增适配实现需独立审查发布范围。

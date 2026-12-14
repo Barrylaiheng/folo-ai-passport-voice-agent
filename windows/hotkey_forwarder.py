@@ -52,7 +52,7 @@ else:
 
 import adpcm
 import deskflow_name
-from udp_transport import UdpTransport, UdpError, EVENT_UUID, AUDIO_UUID
+from udp_transport import UdpTransport, UdpError, EVENT_UUID, AUDIO_UUID, LINK_TIMEOUT
 from trae_cdp import CdpClient
 
 # ---------------------------------------------------------------------------
@@ -884,6 +884,20 @@ class Forwarder:
         self.voice_fallback_enabled = bool(fb.get("enabled", True)) if isinstance(fb, dict) else True
         self.voice_fallback_key = str((fb.get("key") or "ctrl+win") if isinstance(fb, dict) else "ctrl+win")
         self.voice_fallback_mode = str((fb.get("mode") or "hold") if isinstance(fb, dict) else "hold")
+        # 兜底引擎(v0.4.9): doubao/wechat/winh。选引擎时兜底键与 mode 自动对齐。
+        # 老配置没有 engine 字段 → 按现有 key 反推, 避免"显示豆包却注入微信键"。
+        _eng = str((fb.get("engine") or "") if isinstance(fb, dict) else "")
+        if _eng not in ("doubao", "wechat", "winh"):
+            # v0.4.23: 豆包内置空格语音(space) + 兼容老配置自定义键(ctrl+m)
+            _eng = ("wechat" if self.voice_fallback_key == "ctrl+win"
+                    else "winh" if self.voice_fallback_key == "win+h"
+                    else "doubao" if self.voice_fallback_key in ("space", "ctrl+m")
+                    else "wechat")
+        self.voice_engine = _eng
+        # 检测配对结果缓存: 托盘右键时若未检测过则惰性跑一次, 之后靠"检测配对"刷新。
+        # 不放在启动路径上 —— 进程枚举有开销且不能拖慢设备监听。
+        self._pair_results = None
+        self._pair_guides = []  # [(name, setup_url)] 待配软件引导项, 供菜单索引
         # 勾选栏状态: name -> enabled。缺省视为启用(向后兼容老配置没有 enabled 字段)。
         self._app_enabled = {}
         for a in self.apps:
@@ -891,6 +905,8 @@ class Forwarder:
                 nm = str(a.get("name") or a.get("title_contains") or "")
                 if nm:
                     self._app_enabled[nm] = bool(a.get("enabled", True))
+        # 开录因勾选栏禁用而跳过时置 True, 停录成对跳过并复位(v0.4.8.1)。
+        self._disabled_skipped = False
         # 跨机触发(方案a·跟随 DeskFlow 焦点, 2026-10-28 重构): 事件去向不再由
         # 人工配置/托盘配对决定, 而是跟随 DeskFlow 当前焦点屏幕 —— 人坐在哪台
         # 电脑前(DeskFlow 键鼠切到哪台屏), 设备语音就落到哪台机: 焦点在本机 →
@@ -1004,9 +1020,12 @@ class Forwarder:
         tl = (title or "").lower()
         el = (exe or "").lower()
         for app in self.apps:
-            tc = (app.get("title_contains") or "").lower()
-            ec = (app.get("exe_contains") or "").lower()
-            if (tc and tc in tl) or (ec and ec in el):
+            # title_contains / exe_contains / exe_aliases 任一命中
+            # (QQ 真机进程可能是 QQ.exe 而非 QQNT.exe, 与 B 机 app_needles 同构)
+            needles = [str(app.get(k) or "").lower()
+                       for k in ("title_contains", "exe_contains")]
+            needles += [str(x).lower() for x in (app.get("exe_aliases") or [])]
+            if any(nd and nd in (tl or el) for nd in needles):
                 return app
         return None
 
@@ -1213,12 +1232,14 @@ class Forwarder:
             el = (_window_process_name(last) or "").lower()
             nds = [(app.get("title_contains") or "").lower(),
                    (app.get("exe_contains") or "").lower()]
+            nds += [str(x).lower() for x in (app.get("exe_aliases") or [])]
             nds = [n for n in nds if n]
             if nds and any(n in tl or n in el for n in nds):
                 hwnd = last
         if hwnd is None:
             wins = find_app_windows([app.get("title_contains"),
-                                     app.get("exe_contains")])
+                                     app.get("exe_contains")]
+                                    + list(app.get("exe_aliases") or []))
             if wins:
                 hwnd = wins[0][0]
         if not hwnd:
@@ -1326,7 +1347,7 @@ class Forwarder:
             print(f"[route]   在线条目: {', '.join(online)}")
             print(f"[route]   ⚠ 焦点名与上面任何名字都不一致 = 跨机路由失效的根因"
                   f"(DeskFlow 屏幕名 ≠ Windows 计算机名)。按代价从小到大处理:")
-            print(f"[route]     ① B 机升级到 v0.4.7+(它会宣告 DeskFlow 屏幕名)")
+            print(f"[route]     ① 确认 B 机是 v1.0.0(它会宣告 DeskFlow 屏幕名)")
             print(f"[route]     ② 在 voice-config.json 的 cross_trigger.screen_map "
                   f"里加一条别名(只改配置, 不动 DeskFlow)")
             print(f"[route]     ③ 最后才考虑改 B 机 DeskFlow 屏幕名 —— 改了必须同步"
@@ -1355,6 +1376,12 @@ class Forwarder:
         也不再有「跨机独占本机」的互斥。
         """
         phase = "stop" if ("停止" in action or "松开" in action) else "start"
+        # 开录因勾选栏禁用而静默跳过过 → 停录也跳过(成对), 否则会出现
+        # "开录没注入/停录却注入" 把别人的语音键 toggle 成开。与前台无关。
+        if phase == "stop" and getattr(self, "_disabled_skipped", False):
+            self._disabled_skipped = False
+            print("[voice-key] 停录跳过: 开录时命中禁用应用未注入")
+            return
         tgt = self._route_target()
         if tgt:
             self.cross.target = tgt  # send() 每包读 self.target, 热改零成本
@@ -1371,14 +1398,18 @@ class Forwarder:
         hwnd, title = get_foreground_window_title()
         exe = get_foreground_process_name()
         app = self._match_app(title, exe) if hwnd else None
-        # 勾选栏禁用(v0.4.8): 命中的应用被禁用 → 视为未命中, 不唤醒它。
-        # 必须在注入分支之前统一处理, 否则有专属键的 App(WorkBuddy)会绕过。
-        if app is not None:
+        # 勾选栏禁用(v0.4.8.1 修): 开录命中的应用被禁用 → 静默跳过,
+        # 既不注入它的专属键, 也不落入全局键兜底/确定性找回(否则微信这类
+        # 认 Ctrl+Win 的应用会被兜底重新唤醒, 等于禁用失效)。停录不在此
+        # 拦截 —— 开录正常时停止键必须成对注入, 而开录跳过的情况已由函数
+        # 开头的 _disabled_skipped 成对检查处理。
+        if app is not None and phase == "start":
             _dn = str(app.get("name") or app.get("title_contains") or "")
             if _dn and self._app_enabled.get(_dn, True) is False:
+                self._disabled_skipped = True
                 print(f"[voice-key] 前台 {title!r} 命中应用 {_dn!r} "
-                      f"但勾选栏已禁用; 视为未命中")
-                app = None
+                      f"但勾选栏已禁用; 静默跳过(不兜底/不找回)")
+                return
         fg_app = app  # 前台命中时 app 即它; 找回场景 app 会被换成目标 Agent
         # === CDP 快速路径(可选优化, 非依赖): 直接点麦克风, 不必切窗口/抢焦点 ===
         # 触发条件: ①前台就是配了 cdp_port 的应用; ②上一拍正是 CDP 开录的
@@ -1391,35 +1422,51 @@ class Forwarder:
             return
         if not app or not app.get("voice_key"):
             thief = exe.rsplit(chr(92), 1)[-1] if exe else "?"
-            # 路线A(全局键兜底): 前台命中了"用兜底键的应用"(如微信/企微/豆包,
-            # 它们在 apps 里标了 use_fallback) 或压根没命中任何应用时, 注入
-            # 系统级语音键, 让软件自己录音转写 —— 不再强行切回 WorkBuddy。
-            # 命中应用但被勾选栏禁用(enabled=false) → 视为不唤醒, 直接跳过。
+            # v0.4.31 用户拍板: 名单外软件(浏览器/记事本等未适配软件)说话不再
+            # 兜底注入、也不做确定性找回 —— 直接静默跳过。名单外不属于本工具
+            # 的服务范围, 既不注入全局键让它录音, 也不切回 WorkBuddy 打字。
+            # 名单内标了 use_fallback 的软件(微信/豆包无专属键)仍用兜底键,
+            # 它们属于服务范围内, 不受此改动影响。
+            if not app:
+                print(f"[voice-key] 前台 {title!r}(进程 {thief!r}) "
+                      f"非名单软件; 静默跳过(不兜底/不找回)")
+                return
+            # 名单内 use_fallback 软件(微信/豆包): 继续用兜底键注入。
+            # 被勾选栏禁用的应用已在上方 start 分支静默跳过, 不会走到这里。
             use_fb = (self.voice_fallback_enabled
-                      and (not app or bool(app.get("use_fallback"))))
+                      and bool(app.get("use_fallback")))
             if use_fb:
-                vk_fb = self.voice_fallback_key
-                if self.voice_fallback_mode == "hold":
+                # 🔴 每个 app 可自带 fallback_key/fallback_mode(微信 ctrl+win、
+                # 豆包 space), 缺省才回落全局 voice_fallback。v0.4.23 把全局
+                # 兜底改成豆包 space 后, 微信曾因此注错键 —— 与 B 机
+                # resolve_app_injection 同构, 两端都从 app 读自己的键。
+                vk_fb = str(app.get("fallback_key")
+                            or self.voice_fallback_key)
+                md_fb = str(app.get("fallback_mode")
+                            or self.voice_fallback_mode)
+                if md_fb == "hold":
                     self._press_hold_voice_key(vk_fb, action)
                 else:
                     self._tap_key(vk_fb, action)
-                print(f"[voice-key] 前台 {title!r} → 全局键兜底 {vk_fb} "
-                      f"({self.voice_fallback_mode}, 开录)")
+                print(f"[voice-key] 前台 {title!r} → 兜底键 {vk_fb} "
+                      f"({md_fb}, 开录, app 自带={'fallback_key' in app})")
                 return
             print(f"[voice-key] 前台 {title!r}(进程 {thief!r}) "
                   f"不是已配置 Agent, 确定性找回...")
-            # ① 焦点观察器锚定的"用户最近在用的 Agent"
+            # ① 焦点观察器锚定的"用户最近在用的 Agent"(名单外已在上游静默跳过)
             target = getattr(self, "_last_agent_app", None)
             if target is not None:
                 wins = find_app_windows([target.get("title_contains"),
-                                         target.get("exe_contains")])
+                                         target.get("exe_contains")]
+                                        + list(target.get("exe_aliases") or []))
                 if not wins:
                     target = None
             # ② 保底: 按配置顺序找第一个有窗口的 Agent
             if target is None:
                 for a in (self.apps or []):
                     if a.get("voice_key") and find_app_windows(
-                            [a.get("title_contains"), a.get("exe_contains")]):
+                            [a.get("title_contains"), a.get("exe_contains")]
+                            + list(a.get("exe_aliases") or [])):
                         target = a
                         break
             if target is None:
@@ -1499,6 +1546,8 @@ class Forwarder:
         if not isinstance(ev, dict):
             return
         name = ev.get("event", "")
+        # v0.4.8.1 诊断: 每条设备事件都留痕, 定位"按键即退出"。
+        print(f"[DIAG] on_event: {name} phase={ev.get('phase','')}")
         if name == "voice.start":
             if self.active:
                 print("[evt] voice.start 被忽略: active 状态残留(上次 voice.end 未正常收尾), 已强制复位")
@@ -1798,6 +1847,23 @@ def _config_path():
     return os.path.join(base, "voice-config.json")
 
 
+def _is_our_process(pname):
+    """占用端口的进程是否"自己人"(可被安全清理)。
+
+    🔴 v0.4.9 打包版闪退修复(2026-12-10)：旧逻辑只认进程名含 python —— 源码模式
+    没问题, 但打包成 exe 后进程名是 AI-Passport-Voice-vX.exe(不含 python),
+    用户双击新版时旧版 exe 占着 33333, 安全阀判"不是自己人"不清理 →
+    新进程永远绑不上端口 → 表现为"闪退/起不来"。打包版必须认得自己的 exe。
+    仍保留安全阀: 只认本项目的转发器/助手进程名, 恰好抢端口的其它软件不动。
+    """
+    n = (pname or "").lower()
+    if not n:
+        return False
+    return ("python" in n
+            or "ai-passport-voice" in n
+            or "ai-passport-btrigger" in n)
+
+
 def kill_stale_instances(port=33333):
     """杀掉占用 UDP 端口的残留转发器进程(纯 ctypes 查系统 UDP 表, 精准按 PID)。
 
@@ -1805,7 +1871,8 @@ def kill_stale_instances(port=33333):
     启动必经路径上同步执行 —— 本机环境下 subprocess 挂死(20s 超时都不返回),
     两次启动全卡死在横幅之后、端口从未绑定 → 设备"联不上"。
     教训: ①启动关键路径上绝不 spawn 外部进程; ②只在端口真被占时才动手。
-    现方案: GetExtendedUdpTable 查谁占着 port → 校验进程名含 python → Terminate。
+    现方案: GetExtendedUdpTable 查谁占着 port → 校验进程名是自己人(源码 python
+    或打包 exe) → Terminate。自己人判定见 _is_our_process(v0.4.9 打包版修复)。
     """
     import ctypes
     my_pid = os.getpid()
@@ -1853,9 +1920,9 @@ def kill_stale_instances(port=33333):
             if kernel32.QueryFullProcessImageNameW(h, 0, name_buf,
                                                    ctypes.byref(ln)):
                 pname = name_buf.value
-        if "python" not in pname.lower():
+        if not _is_our_process(pname):
             print(f"[guard] 端口 {port} 被 PID {pid}({pname or '未知'})占用, "
-                  f"不是 python 转发器, 不动它")
+                  f"不是本转发器进程, 不动它")
             if h:
                 kernel32.CloseHandle(h)
             continue
@@ -1868,7 +1935,8 @@ def kill_stale_instances(port=33333):
 
 # VBAN 推流实时状态(托盘菜单读取): target=目标地址, ok=发送端是否已拉起,
 # proc=Popen 句柄(存活检测), mode=自研/兜底
-_VBAN_STATE = {"target": None, "ok": False, "proc": None, "mode": ""}
+_VBAN_STATE = {"target": None, "ok": False, "proc": None, "mode": "",
+               "alive": None}  # alive=None=按 proc.poll 判; 跟随模式由循环直接给结论
 
 
 def _vban_status_line():
@@ -1876,13 +1944,15 @@ def _vban_status_line():
     st = _VBAN_STATE
     if not st["target"]:
         return None
-    alive = False
-    proc = st.get("proc")
-    if proc is not None:
-        try:
-            alive = proc.poll() is None
-        except Exception:
-            alive = False
+    alive = st.get("alive")
+    if alive is None:
+        alive = False
+        proc = st.get("proc")
+        if proc is not None:
+            try:
+                alive = proc.poll() is None
+            except Exception:
+                alive = False
     if not st["ok"]:
         return f"音频串流: 未启动 ({st['target']})"
     tag = st.get("mode") or "发送端"
@@ -2081,6 +2151,11 @@ def _start_vban_follow(cfg, fwd):
                         procs[ip] = p
                         print(f"[vban] 音频跟随推流 → {ip}:{port} "
                               f"({samplerate}Hz/{channels}ch)")
+                # 托盘二级菜单的副机详情要读这个(以前跟随模式从没写 _VBAN_STATE,
+                # 所以"音频推流"永远不显示)。跟随有多个目标, target 用逗号串接。
+                targets = ", ".join(sorted(procs))
+                _VBAN_STATE.update(target=targets or None, ok=bool(procs),
+                                   alive=bool(procs), proc=None, mode="跟随")
             except Exception:
                 pass  # 跟随线程永不退出
 
@@ -2217,7 +2292,7 @@ def main():
         sys.stdout = _Tee(sys.stdout, _log_f)
         sys.stderr = _Tee(sys.stderr, _log_f)
         print(f"\n===== 启动 {time.strftime('%Y-%m-%d %H:%M:%S')} =====")
-        print("[ver] v2026-10-14.2230 (TRAE CDP 麦克风 + 跨网: 配对令牌尾/beacon t 字段/cfg.udp 自动推送)")
+        print("[ver] v1.0.0 (首个正式版: 8 应用全通 + A/B 双机联动; 千问 tap / Kimi hold; 详见 CHANGELOG)")
         print(f"[log] 日志同步写入: {_log_path}")
     except OSError as e:
         print(f"[log] 警告: 无法写日志文件({e}), 仅控制台输出")
@@ -2323,10 +2398,7 @@ def main():
         """返回实时状态行(list[str]), 托盘菜单逐行显示, 第一行进 tooltip。"""
         lines = []
         try:
-            age = time.time() - getattr(fwd, "_last_hello_at", -1e9)
-            if age < 0:
-                lines.append("设备: 等待连接…")
-            elif age < 10:
+            if _device_link_ok():
                 lines.append("设备: 在线 ✓")
             else:
                 lines.append("设备: 未连接 ✗")
@@ -2350,6 +2422,9 @@ def main():
         from tray_icon import start_tray
 
         def _on_tray_quit():
+            # v0.4.8.1 诊断: 退出必须留痕, 否则"静默闪退"无法区分是用户点了
+            # 退出 / 菜单项被误触 / 真崩溃。日志同步写 forwarder.log。
+            print("[exit] 托盘退出回调触发(on_tray_quit)")
             try:
                 fwd.injector.stop()
             except Exception:
@@ -2367,12 +2442,13 @@ def main():
         if start_tray(_ico, log_path=_log_path, on_quit=_on_tray_quit,
                       menu_fn=_tray_menu,
                       callbacks={"cfg": _on_cfg, "scan": _on_scan,
-                                 "toggle": _on_toggle_app},
+                                 "toggle": _on_toggle_app,
+                                 "detect": _on_detect, "engine": _on_engine,
+                                 "guide": _on_guide},
                       balloon=("AI 护照语音已启动",
-                               "长按设备 UP 键说话, 文字自动进当前窗口。"
-                               "语音自动跟随 DeskFlow 焦点: 人在哪台电脑, "
-                               "话就落在哪台。右键托盘看状态/日志/退出。")):
-            print("[tray] 托盘图标已启动: 右下角可看跟随焦点/在线机/日志/退出")
+                               "按住设备 UP 键说话, 松开自动变成文字打进电脑。"
+                               "点右下角图标看能不能用、改设置。")):
+            print("[tray] 托盘图标已启动: 点图标看状态, 进「改设置」改配置")
         else:
             print("[tray] 托盘不可用(缺 passport-voice.ico 或非 Windows), 仅后台运行")
     except Exception as _tray_err:
@@ -2674,39 +2750,169 @@ def _on_scan():
     print("[scan] 已清空可配对列表, 重新监听 beacon")
 
 
-def _tray_menu():
-    """结构化托盘菜单(状态 + 应用勾选栏 + 动作)。方案a: 只观测, 无需配对。"""
-    from tray_icon import IDM_CFG, IDM_SCAN, IDM_TOGGLE_BASE
+def _load_cfg():
+    """读 voice-config.json；不存在/损坏返回 {}（不抛，托盘回调不能崩主程序）。"""
+    cfg_path = _config_path()
+    if os.path.isfile(cfg_path):
+        try:
+            with open(cfg_path, encoding="utf-8-sig") as fh:
+                return json.load(fh) or {}
+        except Exception:
+            return {}
+    return {}
+
+
+def _save_cfg(cfg):
+    """写回 voice-config.json（保留调用方传入的完整结构）。"""
+    with open(_config_path(), "w", encoding="utf-8") as fh:
+        json.dump(cfg, fh, ensure_ascii=False, indent=2)
+
+
+def _run_detect():
+    """跑一次检测配对，结果缓存到 fwd。返回 results（失败返回 []）。"""
+    try:
+        import pair_detect as pd
+        ctx = pd.build_context(engine=getattr(fwd, "voice_engine", ""))
+        results = pd.detect_all(ctx)
+        fwd._pair_results = results
+        # 引导项: 待配且有设置页的软件(如豆包); 不支持的只给建议无页面
+        fwd._pair_guides = [(r["name"], r["setup_url"]) for r in results
+                            if r["state"] == pd.SETUP and r.get("setup_url")]
+        print("[detect] 检测完成: " + ", ".join(
+            f"{r['name']}={pd.STATUS_LABEL[r['state']]}" for r in results))
+        return results
+    except Exception as e:
+        print(f"[detect] 检测失败: {e}")
+        return []
+
+
+def _on_detect():
+    """托盘「检测配对」: 重新扫描本机已装软件/版本/声卡, 刷新状态行。"""
+    _run_detect()
+
+
+def _on_engine():
+    """托盘「切换兜底引擎」: doubao → wechat → winh 循环, 键与 mode 自动对齐。"""
+    try:
+        import pair_detect as pd
+        engines = list(pd.ENGINES.keys())
+        cur = getattr(fwd, "voice_engine", "doubao")
+        idx = engines.index(cur) if cur in engines else -1
+        nxt = engines[(idx + 1) % len(engines)]
+        spec = pd.ENGINES[nxt]
+        # 内存即时生效: 兜底键与语义随引擎走, 不必用户再去改 json
+        fwd.voice_engine = nxt
+        fwd.voice_fallback_key = spec["key"]
+        fwd.voice_fallback_mode = spec["mode"]
+        fwd.voice_fallback_enabled = True
+        print(f"[tray] 兜底引擎 → {spec['label']} (键 {spec['key']}, {spec['mode']})")
+        # 写回配置
+        cfg = _load_cfg()
+        fb = cfg.setdefault("voice_fallback", {})
+        fb["engine"] = nxt
+        fb["key"] = spec["key"]
+        fb["mode"] = spec["mode"]
+        fb["enabled"] = True
+        fb["note"] = f"兜底引擎={spec['label']}; " + spec["hint"]
+        _save_cfg(cfg)
+    except Exception as e:
+        print(f"[tray] 切换引擎失败: {e}")
+
+
+def _on_guide(idx):
+    """托盘「配置引导」: 打开待配软件的设置页 + 提示我方兜底键已对齐。"""
+    try:
+        import pair_detect as pd
+        guides = getattr(fwd, "_pair_guides", []) or []
+        if idx < 0 or idx >= len(guides):
+            return
+        name, url = guides[idx]
+        print(f"[tray] 引导 {name}: 打开设置页 {url}")
+        try:
+            os.startfile(url)
+        except Exception as e:
+            print(f"[tray] 打开设置页失败(可手动复制地址): {url} — {e}")
+        # 豆包引导 → 我方引擎自动切到豆包并对齐键, 用户只在豆包设一次键
+        if "豆包" in name:
+            spec = pd.ENGINES["doubao"]
+            if getattr(fwd, "voice_engine", "") != "doubao":
+                cfg = _load_cfg()
+                fb = cfg.setdefault("voice_fallback", {})
+                fb.update({"engine": "doubao", "key": spec["key"],
+                           "mode": spec["mode"], "enabled": True,
+                           "note": "兜底引擎=豆包; " + spec["hint"]})
+                _save_cfg(cfg)
+                fwd.voice_engine = "doubao"
+                fwd.voice_fallback_key = spec["key"]
+                fwd.voice_fallback_mode = spec["mode"]
+                fwd.voice_fallback_enabled = True
+                print(f"[tray] 已自动对齐兜底键 → {spec['key']} (随豆包)")
+    except Exception as e:
+        print(f"[tray] 引导失败: {e}")
+
+
+def _device_link_ok():
+    """设备"连没连上"的唯一判据(v0.4.15): 链路层 PING, 不是应用层 hello。
+
+    🔴 信号源铁律(2026-12-10 用户审计抓到): AI Passport 只要开着、同一局域网,
+    就每 2s 发 0x04 PING, UDP 层 `_transport._device_last` 持续刷新; 而
+    `device.hello` 是进「AI语音」模式才发的应用层事件。用户设备常开着但没进
+    语音模式 → hello 不来, 用 hello 判会假"设备没连上"(实测 23:44 启动后整段
+    无 hello、也无"设备静默 12s"告警 = 链路在线)。故判据改用链路层时间戳,
+    阈值与 udp_transport.LINK_TIMEOUT 同源(12s), 不在这里写死魔数。
+
+    fallback: transport 还没建好(启动窗口)/测试桩没有 _transport 时, 退回旧的
+    `_last_hello_at`, 避免启动瞬间闪一下"没连上"。monotonic 与事件侧同源。
+    """
+    try:
+        tr = getattr(fwd, "_transport", None)
+        last = getattr(tr, "_device_last", None) if tr is not None else None
+        if isinstance(last, (int, float)) and last > 0:
+            return (time.monotonic() - last) < LINK_TIMEOUT
+    except Exception:
+        pass
+    # fallback: 没有链路层时间戳时退回 hello(与事件侧同一 monotonic 时钟)
+    try:
+        return 0 <= (time.monotonic() - getattr(fwd, "_last_hello_at", -1e9)) < LINK_TIMEOUT
+    except Exception:
+        return False
+
+
+def _tray_status_lines():
+    """设备/跟随/在线机/声音 详细状态(人话版, 供首屏改写与调试复用)。
+
+    v0.4.15: 设备在线改走 `_device_link_ok()`(链路层 PING), 不再用 hello。
+    v0.4.14: 时钟与 device.hello 统一为 time.monotonic(), 不再用 time.time()。
+    v0.4.13 起不再分左右键/状态卡, 这份只作为 `_tray_headline()` 的真源之一。
+    """
     status = []
     try:
-        age = time.time() - getattr(fwd, "_last_hello_at", -1e9)
-        if age < 0:
-            status.append("设备: 等待连接…")
-        elif age < 10:
-            status.append("设备: 在线 ✓")
+        if _device_link_ok():
+            status.append("设备: 已连上 ✓")
         else:
-            status.append("设备: 未连接 ✗")
+            status.append("设备: 没连上 ✗（看看设备开没开）")
     except Exception:
         pass
     try:
-        scr = str(getattr(fwd, "focus_screen", "") or "?")
+        scr = str(getattr(fwd, "focus_screen", "") or "")
         # 本机判定 = 计算机名 ∪ DeskFlow 屏幕名(与 _route_target 同一真源)
         names = (fwd._local_name_set() if hasattr(fwd, "_local_name_set")
                  else {socket.gethostname().strip().lower()})
-        if scr.lower() in names:
-            status.append("跟随: 焦点在本机 → 本机注入")
+        if not scr or scr == "?" or scr.lower() in names:
+            # 焦点未知/在本机 → 就是打到这台; 不把"?"暴露给用户
+            status.append("打字: 打到这台电脑")
         else:
             tgt = fwd._route_target()
             if tgt:
-                status.append(f"跟随: 焦点在 {scr} → 直通 {tgt}")
+                status.append(f"打字: 打到 {scr} 那台")
             else:
-                status.append(f"跟随: 焦点在 {scr}(不在线) → 本机注入")
+                status.append(f"打字: {scr} 那台不在线, 先打这台")
     except Exception:
         pass
     try:
         now = time.monotonic()
         online = []
-        for ip, info in fwd.discovered.items():
+        for ip, info in (fwd.discovered or {}).items():
             if now - info.get("last", 0) >= BEACON_TTL:
                 continue
             # ✓/✗ = 探测结论; ? = 对端未应答探测(旧版 B)。括号里恒为**实际
@@ -2717,37 +2923,315 @@ def _tray_menu():
             extra = (" 自报" + rep) if (rep and rep != ip) else ""
             online.append(f"{info.get('host', '?')}({ip} {tag}){extra}")
         if online:
-            status.append("在线机: " + "  ".join(online))
+            status.append("其他电脑: " + "  ".join(online))
     except Exception:
         pass
     try:
-        status.append("音频: VB-Cable " + ("就绪" if (fwd.sink and fwd.sink.enabled)
-                                            else "未就绪"))
+        status.append("声音: " + ("通道就绪" if (fwd.sink and fwd.sink.enabled)
+                                   else "通道没就绪"))
     except Exception:
         pass
+    return status
+
+
+def _tray_live_peers():
+    """TTL 内还活着的副机列表 [(ip, info)]; 脏数据/过期条目直接跳过。"""
+    now = time.monotonic()
+    out = []
+    for ip, info in (getattr(fwd, "discovered", {}) or {}).items():
+        if not isinstance(info, dict):
+            continue
+        try:
+            if now - float(info.get("last", 0)) >= BEACON_TTL:
+                continue
+        except Exception:
+            continue
+        out.append((ip, info))
+    return out
+
+
+def _tray_target_app_note():
+    """第二行行尾的"打到哪个软件": 只写缓存里读得到的, 不猜。"""
+    fallback = ("通用语音键" if getattr(fwd, "voice_fallback_enabled", False)
+                else "未确定软件")
     try:
-        if getattr(fwd, "apps", None):
-            status.append("唤醒白名单 (勾选=允许):")
+        app = getattr(fwd, "_last_agent_app", None)
+        if not isinstance(app, dict):
+            return fallback
+        nm = str(app.get("name") or app.get("title_contains") or "").strip()
+        if not nm:
+            return fallback
+        # 用户取消勾选后走兜底, 不能再写"打到它"
+        if getattr(fwd, "_app_enabled", {}).get(nm, True) is False:
+            return fallback
+        try:
+            import pair_detect as pd
+            st = pd.target_status_map(
+                getattr(fwd, "_pair_results", []) or []).get(nm, "")
+            # 非就绪就带精确短标(版本过低/未安装/无语音键/未运行/待配), 让用户一眼知原因
+            if st and st != "就绪":
+                return f"{nm}·{st}"
+        except Exception:
+            pass
+        return nm
+    except Exception:
+        return fallback
+
+
+def _tray_peer_summary_line():
+    """首屏第三行: 副机在线/可达 + 当前焦点关系; 不暴露内部端口。"""
+    peers = _tray_live_peers()
+    if not peers:
+        return "副机：没发现其他电脑"
+    ok_n = sum(1 for _ip, info in peers if info.get("ok") is True)
+    head = f"副机：{len(peers)} 台在线 · {ok_n} 台可达"
+    scr = str(getattr(fwd, "focus_screen", "") or "").strip()
+    try:
+        names = (fwd._local_name_set() if hasattr(fwd, "_local_name_set")
+                 else {socket.gethostname().strip().lower()})
+    except Exception:
+        names = set()
+    if not scr or scr.lower() in names:
+        return head + " · 当前用本机"
+    low = scr.lower()
+    for _ip, info in peers:
+        candidate = {str(info.get("host") or "").strip().lower(),
+                     str(info.get("screen") or "").strip().lower()}
+        if low in candidate:
+            shown = str(info.get("screen") or info.get("host") or _ip)
+            return head + f" · 当前打到 {shown}"
+    return head + f" · 焦点 {scr} 不在其中"
+
+
+def _tray_device_tree_lines():
+    """首屏副机文字树(v0.4.16): 主机为根, 副机为枝, 标从属+通断+当前焦点。
+
+    对齐 Deskflow 的"主机—副机"从属心智: 声音没有上下左右方位, 不能画
+    网格方位图(那是编造), 但可以画"本机是通信中心, 副机挂在它下面"。
+    🔴 每个符号都对应真数据, 不虚构:
+      - 主机行 = 本机; 焦点在本机时行尾标"当前"。
+      - 副机名 = info.screen(Deskflow 屏名, 与用户在 Deskflow 看到的一致),
+        没有则用 host, 再无则用 IP。
+      - 通断: ok is True→"通 ✓", False→"断 ✗", 其余(含 None 未探测)→"?",
+        未探测不报断, 免得吓人。
+      - TTL 已由 _tray_live_peers() 过滤, 过期副机不列出。
+    """
+    lines = []
+    try:
+        names = (fwd._local_name_set() if hasattr(fwd, "_local_name_set")
+                 else {socket.gethostname().strip().lower()})
+    except Exception:
+        names = set()
+    scr = str(getattr(fwd, "focus_screen", "") or "").strip()
+    low = scr.lower()
+    peers = _tray_live_peers()
+
+    # 当前焦点落在哪台: local / 某个 peer 的 ip / 无
+    focus_ip = None
+    focus_local = False
+    if not scr or low in names:
+        focus_local = True
+    else:
+        for ip, info in peers:
+            cand = {str(info.get("host") or "").strip().lower(),
+                    str(info.get("screen") or "").strip().lower()}
+            if low in cand:
+                focus_ip = ip
+                break
+
+    root_mark = " · 当前" if focus_local else ""
+    lines.append(f"本机 ● 主机{root_mark}")
+    if not peers:
+        lines.append("  └─ 没发现副机")
+        return lines
+    for i, (ip, info) in enumerate(peers):
+        branch = "└─" if i == len(peers) - 1 else "├─"
+        name = (str(info.get("screen") or "").strip()
+                or str(info.get("host") or "").strip() or ip)
+        ok = info.get("ok")
+        if ok is True:
+            tag = "通 ✓"
+        elif ok is False:
+            tag = "断 ✗"
+        else:
+            tag = "未探测 ?"
+        mark = " · 当前" if ip == focus_ip else ""
+        lines.append(f"  {branch} {name} · {tag}{mark}")
+    return lines
+
+
+def _tray_headline():
+    """首屏状态(v0.4.16): AI Passport 连没连上 + 话打到哪 + 副机从属树。
+
+    🔴 信号源铁律(2026-12-10): 第一行直接回答用户的问题"AI Passport 连没连上",
+    判据走 `_device_link_ok()`(链路层 PING)。旧版用 device.hello 会把"设备开着
+    但没进语音模式"误判成"没连上", 且第一行绕去说"能不能说话"没正面回答。
+    🔴 v0.4.16: 第三行由"副机：N台在线"改为从属文字树(主机为根、副机为枝、
+    标通断与当前焦点), 对齐 Deskflow 的主机—副机心智。副机 IP/推流详情仍在
+    二级菜单。检测不在这里跑。
+    """
+    lines = []
+    try:
+        dev_ok = _device_link_ok()
+    except Exception:
+        dev_ok = False
+    try:
+        snd_ok = bool(fwd.sink and fwd.sink.enabled)
+    except Exception:
+        snd_ok = False
+    sound = "声音通道就绪" if snd_ok else "声音通道没就绪"
+    if dev_ok:
+        lines.append(f"✓ AI Passport 已连上 · {sound}")
+    else:
+        lines.append(f"✗ AI Passport 没连上 · {sound}")
+    # 第二行: 话打到哪台 + 哪个软件(读不到就写"未确定软件", 不虚构)
+    for s in _tray_status_lines():
+        if s.startswith("打字:"):
+            body = s[len("打字: "):].strip()
+            if body.startswith("打到"):
+                body = body[len("打到"):].strip()
+            note = _tray_target_app_note()
+            if note:
+                body += " · " + note
+            if not dev_ok:
+                body += "（设备连上后）"
+            lines.append("话会打到：" + body)
+            break
+    try:
+        lines.extend(_tray_device_tree_lines())
     except Exception:
         pass
-    actions = []
-    # 应用勾选栏(v0.4.8): ✓=允许唤醒, ✗=禁用; 点击即切换, 写回配置即时生效。
-    # 用文本前缀而非 Win32 MF_CHECKED: 跨平台可测、状态一眼可见。
+    return lines
+
+
+def _tray_menu():
+    """极简托盘菜单(v0.4.16): 首屏状态(含副机从属树) + 一个"改设置"子菜单入口。
+
+    交互逻辑 = "菜单即状态, 不是配置台": 点开就知道能不能用、话去哪、
+    副机在不在; 想改东西才点"改设置"往里走一层(原生级联菜单, 符合肌肉记忆)。
+    所有勾选/引擎/检测/副机详情/配置文件收进 groups, 点完即关。
+    """
+    # 顶层无普通动作项 —— 级联子菜单自己就显示为"改设置、换软件 ▶"入口。
+    # 检测结果缓存在 fwd._pair_results, 只在首次构建时跑一次, 不因重绘重复枚举。
+    return {
+        "status": _tray_headline(),
+        "actions": [],
+        "groups": [("改设置、换软件", _settings_items())],
+        "pairs": [],
+    }
+
+
+def _tray_peer_detail_lines():
+    """二级菜单里的副机详情: 主机名/IP/可达性 + 推流(仅发送端)状态。"""
+    from tray_icon import IDM_STATUS
+    lines = []
+    peers = _tray_live_peers()
+    if not peers:
+        lines.append((IDM_STATUS, "　副机：没发现其他电脑（点「找其他电脑」重扫）"))
+    else:
+        for ip, info in peers:
+            host = str(info.get("host") or "?").strip()
+            screen = str(info.get("screen") or "").strip()
+            if info.get("ok") is True:
+                tag = "可达 ✓"
+            elif info.get("ok") is False:
+                tag = "不可达 ✗"
+            else:
+                tag = "未探测 ?"
+            extra = (f" / DeskFlow {screen}" if screen
+                     and screen.lower() != host.lower() else "")
+            lines.append((IDM_STATUS, f"　副机 {host}({ip}) · {tag}{extra}"))
     try:
-        apps = getattr(fwd, "apps", []) or []
-        for i, a in enumerate(apps):
+        vline = _vban_status_line()
+        if vline:
+            note = ("（发送端状态，不代表对方已收到）"
+                    if "推送中" in vline else "")
+            lines.append((IDM_STATUS, "　" + vline.replace("音频串流:", "音频推流:")
+                          + note))
+    except Exception:
+        pass
+    return lines
+
+
+def _settings_items():
+    """二级"改设置"的内容: 软件勾选(按通信/AI 分组) + 副机详情 + 语音键 + 检查。
+
+    v0.4.17: 勾选名单补齐到 10 项(通信4+AI6), 按 APP_CATEGORY 分组显示;
+    🔴 toggle id 用 apps 原始索引, 分组不改 id, 保证写回配置勾对软件。
+    首次进入时才惰性跑一次检测(右键菜单首屏不跑, 保证秒弹)。
+    """
+    from tray_icon import (IDM_CFG, IDM_SCAN, IDM_DETECT, IDM_ENGINE,
+                           IDM_GUIDE_BASE, IDM_TOGGLE_BASE, IDM_STATUS,
+                           MENU_SEPARATOR)
+    try:
+        if getattr(fwd, "_pair_results", None) is None:
+            _run_detect()
+    except Exception:
+        pass
+    items = []
+    khints = {}  # v0.4.28 改键引导(建议设成 X); 检测失败时保持空, 不影响勾选行
+    cmarks = {}  # v0.4.29 出厂默认撞键角标(⚠右Alt撞键); 检测失败时保持空
+    # 软件勾选(v0.4.17): ✓=允许唤醒, 行尾贴检测短标; 按通信/AI 两组显示。
+    # 🔴 toggle id 必须用 apps 原始索引 i —— 分组只改"显示顺序", 不改 id,
+    #    否则 _on_toggle_app(idx) 写回 cfg_apps[idx] 会勾错软件(索引错位)。
+    try:
+        import pair_detect as pd
+        _results = getattr(fwd, "_pair_results", []) or []
+        smap = pd.target_status_map(_results)
+        # v0.4.29 角标+建议并存:
+        #   ⚠撞键角标 = 出厂默认键(legacy_key)推导, 提醒"没改之前这四个默认都抢右Alt";
+        #   → 建议设成 X = 钦定注入键(key_setup_hints), 告诉用户具体改成什么。
+        #   两者一个说问题一个说解法, 只加在"可用且勾选"的软件行尾, 不覆盖勾选/状态。
+        #   勾选态作参数 —— 取消勾选的软件角标和建议当场一起消失。
+        khints = pd.key_setup_hints(_results, getattr(fwd, "_app_enabled", None))
+        cmarks = pd.legacy_conflict_marks(_results, getattr(fwd, "_app_enabled", None))
+        buckets = {c: [] for c in pd.CATEGORY_ORDER}
+        for i, a in enumerate(getattr(fwd, "apps", []) or []):
             if not isinstance(a, dict):
                 continue
             nm = str(a.get("name") or a.get("title_contains") or f"应用{i+1}")
+            cat = pd.category_of(nm)
             mark = "✓" if fwd._app_enabled.get(nm, True) else "✗"
-            tag = " ·全局键" if a.get("use_fallback") else ""
-            actions.append((IDM_TOGGLE_BASE + i, f"{mark} {nm}{tag}"))
+            st = smap.get(nm, "")
+            label = f"{mark} {nm}" + (f" · {st}" if st else "")
+            # 出厂默认撞键角标: 状态后先加 ⚠右Alt撞键
+            if nm in cmarks and st == "可用":
+                label += f" ⚠{cmarks[nm]}撞键"
+            # 改键引导: 角标后再加 → 建议设成 X（设置路径）
+            if nm in khints and st == "可用":
+                label += f" → {khints[nm]}"
+            buckets.setdefault(cat, []).append((IDM_TOGGLE_BASE + i, label))
+        for cat in pd.CATEGORY_ORDER:
+            grp = buckets.get(cat) or []
+            if not grp:
+                continue  # 空分组不显示标题, 免得留个空壳
+            items.append((IDM_STATUS, f"── {cat} ──"))
+            items.extend(grp)
     except Exception:
         pass
-    actions.append((IDM_CFG, "打开配置文件…"))
-    actions.append((IDM_SCAN, "重新扫描在线机"))
-    pairs = []  # 方案a: 焦点跟随自动路由, 无手动配对
-    return {"status": status, "actions": actions, "pairs": pairs}
+    if items:
+        items.append((0, MENU_SEPARATOR))
+    # 副机详情(灰字, 不可点): IP/可达性/推流状态。避免首屏过长又想看细节。
+    try:
+        items.extend(_tray_peer_detail_lines())
+        items.append((0, MENU_SEPARATOR))
+    except Exception:
+        pass
+    # v0.4.28: 撞键组说明/独立 advice 灰字段已删除 —— 引导改为行尾内联(见上),
+    #   菜单更短, 不再有底部一大坨说明。key_conflicts 仍保留供静态分析/测试用。
+    # v0.4.31: 名单外兜底切换已砍(用户拍板不需要在没适配的软件里说话) → 删掉
+    # 「语音键切换」按钮。底层 ENGINES/_on_engine 保留(豆包配置引导仍要用)。
+    # 「检查哪些软件能用」保留, 用户说留待以后迭代。
+    try:
+        items.append((IDM_DETECT, "检查哪些软件能用"))
+        for i, (nm, _url) in enumerate(getattr(fwd, "_pair_guides", []) or []):
+            items.append((IDM_GUIDE_BASE + i, f"配置 {nm}…（打开设置页）"))
+    except Exception:
+        pass
+    items.append((0, MENU_SEPARATOR))
+    items.append((IDM_CFG, "打开配置文件…"))
+    items.append((IDM_SCAN, "找其他电脑"))
+    return items
 
 
 if __name__ == "__main__":

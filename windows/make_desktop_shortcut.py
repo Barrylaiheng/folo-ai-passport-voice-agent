@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
-"""在桌面创建「AI Passport 语音」快捷方式(直指 pythonw, 零窗口闪现)。"""
+"""在桌面创建「声桥 VoiceBridge」快捷方式(直指 pythonw, 零窗口闪现)。"""
 import os
 import sys
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 PYTHONW = os.path.join(BASE, ".venv", "Scripts", "pythonw.exe")
 ICON = os.path.join(BASE, "passport-voice.ico")
-LNK_NAME = "AI Passport 语音.lnk"
+LNK_NAME = "声桥 VoiceBridge.lnk"
 
 
 def desktop_dir():
@@ -33,7 +33,7 @@ def main():
     sc.WorkingDirectory = BASE
     if os.path.isfile(ICON):
         sc.IconLocation = ICON + ",0"
-    sc.Description = "AI Passport 语音(双击启动, 右下角托盘显示状态/退出)"
+    sc.Description = "声桥 VoiceBridge(双击启动, 右下角托盘显示状态/退出)"
     sc.Save()
     print("[ok] 已创建桌面图标:", lnk_path)
     print("     以后双击它即可使用; 右下角托盘 = 运行状态 / 打开日志 / 退出")

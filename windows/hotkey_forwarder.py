@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""热键+麦克风转发器: 把 AI Passport 设备变成"无线热键 + 无线麦克风"。
+"""热键+麦克风转发器: 把 AI Passport 设备变成"无线热键 + 无线麦克风"(声桥 VoiceBridge)。
 
 与 relay.py 的差异(架构见 passport-os/docs/voice-udp-channel.md):
   relay  = 收设备音频 → 火山 ASR → 注入文本(需要 ASR 密钥);
@@ -691,7 +691,7 @@ def make_console_unfocusable():
 
     实测痛点: 控制台窗口(即使最小化)反复成为前台窗口, 抢走 TRAE 的焦点
     导致注入的语音快捷键落空。隐藏 + NOACTIVATE 双保险后它彻底出局;
-    日志已全部写入 forwarder.log, 停止请用桌面"停止AI-Passport转发.cmd"。
+    日志已全部写入 forwarder.log, 停止请用托盘退出或桌面快捷方式。
     """
     try:
         user32 = ctypes.windll.user32
@@ -1860,8 +1860,9 @@ def _is_our_process(pname):
     if not n:
         return False
     return ("python" in n
-            or "ai-passport-voice" in n
-            or "ai-passport-btrigger" in n)
+            or "ai-passport-voice" in n       # 旧名兼容(升级期残留进程)
+            or "ai-passport-btrigger" in n
+            or "voicebridge" in n)            # 新名: 声桥 VoiceBridge
 
 
 def kill_stale_instances(port=33333):
@@ -2198,7 +2199,7 @@ def main():
     default_stop_on_release = bool(cfg.get("stop_on_release", True))
 
     ap = argparse.ArgumentParser(
-        description="AI Passport 热键+麦克风转发器(配置见 voice-config.json, "
+        description="声桥 VoiceBridge 热键+麦克风转发器(配置见 voice-config.json, "
                     "命令行参数优先)")
     ap.add_argument("--key", default=default_key,
                     help="注入的热键: 单键(right-shift/f6/h/1...)或组合键"
@@ -2302,7 +2303,7 @@ def main():
     # 命名互斥体兜底 —— 持有者退出前, 任何重复启动直接自行退出
     try:
         _mutex = ctypes.windll.kernel32.CreateMutexW(
-            None, False, "DaDaPassportVoiceMutex")
+            None, False, "VoiceBridgeMutex")
         if ctypes.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
             print("[guard] 检测到转发器已在运行(看右下角托盘), 本次重复启动退出")
             time.sleep(2)
@@ -2364,7 +2365,7 @@ def main():
     fwd = Forwarder(args)
     _start_vban_follow(cfg, fwd)  # 方案a: 音频跟随在线机自动推流
     print("=" * 66)
-    print("           AI Passport · 随身 AI 语音服务已启动")
+    print("           声桥 VoiceBridge · 随身语音入口服务已启动")
     print("=" * 66)
     if fwd.trigger_mode == "mic":
         print(" [通用 Agent 模式 mic · 键盘注入, 非鼠标点按钮]")

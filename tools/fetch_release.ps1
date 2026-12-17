@@ -10,8 +10,8 @@
         powershell -ExecutionPolicy Bypass -File tools\fetch_release.ps1 -Target btrigger -Dir D:\AI-Passport
         powershell -ExecutionPolicy Bypass -File tools\fetch_release.ps1 -Target all      -Dir D:\AI-Passport
 
-    -Target  voice    = 主程序 AI-Passport-Voice-*.zip
-             btrigger = B 机助手 AI-Passport-btrigger-*.zip
+    -Target  voice    = 主程序 VoiceBridge-v*.zip
+             btrigger = B 机助手 VoiceBridge-btrigger-*.zip
              all      = 两个都要
     -Dir     解压根目录(不存在会自动创建)
 
@@ -22,7 +22,7 @@
 param(
     [ValidateSet('voice', 'btrigger', 'all')][string]$Target = 'all',
     [string]$Dir = (Get-Location).Path,
-    [string]$Repo = 'Barrylaiheng/folo-ai-passport-voice-agent'
+    [string]$Repo = 'Barrylaiheng/voicebridge'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -30,7 +30,7 @@ $ErrorActionPreference = 'Stop'
 # AI 读日志时关键信息被埋掉(实测踩过)。
 $ProgressPreference = 'SilentlyContinue'
 
-$headers = @{ 'User-Agent' = 'AI-Passport-Setup' }
+$headers = @{ 'User-Agent' = 'VoiceBridge-Setup' }
 if ($env:GITHUB_TOKEN) { $headers['Authorization'] = "Bearer $env:GITHUB_TOKEN" }
 
 Write-Host "[1/3] 查询最新 release ..." -ForegroundColor Cyan
@@ -45,9 +45,9 @@ try {
 Write-Host "      最新版本: $($rel.tag_name)  ($($rel.name))"
 
 $want = switch ($Target) {
-    'voice'    { @('AI-Passport-Voice') }
-    'btrigger' { @('AI-Passport-btrigger') }
-    'all'      { @('AI-Passport-Voice', 'AI-Passport-btrigger') }
+    'voice'    { @('VoiceBridge-v') }
+    'btrigger' { @('VoiceBridge-btrigger') }
+    'all'      { @('VoiceBridge-v', 'VoiceBridge-btrigger') }
 }
 
 foreach ($w in $want) {

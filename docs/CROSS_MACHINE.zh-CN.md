@@ -34,7 +34,7 @@
 零 Python 依赖，发布包里是冻结好的独立 exe。
 
 1. 解压发布 zip，进入 `btrigger/` 子目录，**右键 `setup-bmachine.cmd` → 以管理员身份运行**：
-   - 放行防火墙入站 UDP 33334（规则名 "AI Passport btrigger"）；
+   - 放行防火墙入站 UDP 33334（规则名 "VoiceBridge btrigger"）；
    - 注册登录自启（重启后自动接管）；
    - 显示本机局域网 IP（仅核对信息用，**不需要填到任何地方**）。
 2. 🔴 **音频落地：两条路线二选一，别同时开**（都写 `CABLE Input`）：
@@ -75,7 +75,7 @@
 检测走 `pair_detect`（纯标准库，B 机可直接 import，不破坏零依赖）。
 **刻意不搬**：设备连没连/音频推流/副机从属树——主机职责，B 机无真实数据，显示即假状态。
 
-> 想停掉：任务管理器结束 `AI-Passport-btrigger-v*.exe`（`*` = 你装的版本号）；
+> 想停掉：任务管理器结束 `VoiceBridge-btrigger-v*.exe`（`*` = 你装的版本号）；
 > 彻底卸载再删 `shell:startup` 里的 `btrigger_daemon.bat`。
 > 日志：exe 同目录 `btrigger.log`。
 > 重建 exe 走 btrigger spec：spec 已把 `passport-voice.ico` 打进 `datas`（托盘不靠 base64 兜底）；
@@ -85,7 +85,7 @@
 
 ## 3. A 机：零配置
 
-正常双击 `AI-Passport-Voice-v1.0.0.exe` 即可，不需要填任何 IP：
+正常双击 `VoiceBridge-v1.0.0.exe` 即可，不需要填任何 IP：
 
 - 托盘菜单实时显示「跟随： 焦点在 X」与在线电脑列表（纯观测，没有需要点的东西）。
   在线机一行形如 `B-PC(192.168.110.209 ✓)`：括号里**永远是实际在用的地址**，
@@ -196,7 +196,7 @@
 
 ## 7. 给想自己编译的开发者
 
-- B 机助手冻结：`windows/build/AI-Passport-btrigger-v1.0.0.spec`（纯标准库，`console=False`）。
+- B 机助手冻结：`windows/build/VoiceBridge-btrigger-v1.0.0.spec`（纯标准库，`console=False`）。
 - 发布包打包：`tools/make_release_zip.py`（自动带上 `btrigger/`、setup 脚本、两份 `_internal` 运行时）。
 - beacon 协议：类型字节 `0x22` + JSON `{"role":"btrigger","host","ip","ips","port"}` → `255.255.255.255:33335`；
   **每块网卡绑自己的地址各发一份**，故 `ip` 恒等于该包源地址。

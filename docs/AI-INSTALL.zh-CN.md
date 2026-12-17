@@ -1,7 +1,7 @@
-# 给 AI 助手的装机清单（AI Passport 随身语音 · 电脑端）
+# 给 AI 助手的装机清单（声桥 VoiceBridge · 电脑端）
 
 > 这份清单是写给 AI 助手看的（WorkBuddy / Claude Code / Codex / Cursor 等）。
-> 用户已经把发布包解压好了（目录里能看到 `AI-Passport-Voice-v1.0.0.exe`）。
+> 用户已经把发布包解压好了（目录里能看到 `VoiceBridge-v1.0.0.exe`）。
 > **请逐项执行、逐项验证、逐项如实汇报**，不要替用户假设任何一步已经完成。
 >
 > **如果你是通过仓库地址来的**：仓库根目录的 `AGENTS.md` 里有「入口路由」，
@@ -35,7 +35,7 @@
 # 装机进度（重启后请先读这个文件再继续）
 
 - 目标：□ A 机   □ B 机
-- 当前版本：AI-Passport-Voice-v1.0.0
+- 当前版本：VoiceBridge-v1.0.0
 - [x] 已下载并解压到：D:\AI-Passport\
 - [x] 已装 VB-CABLE（需重启才生效）
 - [ ] 重启后校验声卡（--list-devices 应看到 CABLE Input / CABLE Output）
@@ -98,7 +98,7 @@ $dir = '<解压目录>'   # 用户给的实际路径
 Get-ChildItem $dir | Select-Object Name, Length
 ```
 
-应看到 `AI-Passport-Voice-v1.0.0.exe`、`_internal\`、`voice-config.json`。
+应看到 `VoiceBridge-v1.0.0.exe`、`_internal\`、`voice-config.json`。
 **用户用的是 zip 版，不要去装 Python、不要跑 `install.cmd`。**
 
 ### A-2 安装 VB-CABLE（虚拟声卡）【引导 + 必须用户】
@@ -117,7 +117,7 @@ VB-CABLE 是闭源第三方软件，**不能打包进安装程序**，必须让�
 ### A-3 校验声卡是否装好 【AI 做】
 
 ```powershell
-& "$dir\AI-Passport-Voice-v1.0.0.exe" --list-devices
+& "$dir\VoiceBridge-v1.0.0.exe" --list-devices
 ```
 
 输出里应能看到 **`CABLE Input`**（本机播放端，写入声音用）与 **`CABLE Output`**（系统麦克风端）。
@@ -145,7 +145,7 @@ Get-CimInstance Win32_SoundDevice | Select-Object Name | Format-Table -AutoSize
 ### A-5 启动程序 【AI 做】
 
 ```powershell
-Start-Process -FilePath "$dir\AI-Passport-Voice-v1.0.0.exe"
+Start-Process -FilePath "$dir\VoiceBridge-v1.0.0.exe"
 ```
 
 - 不弹窗口，右下角托盘出现小图标 = 起来了；
@@ -156,7 +156,7 @@ Start-Process -FilePath "$dir\AI-Passport-Voice-v1.0.0.exe"
 
 ```powershell
 Start-Process powershell -Verb RunAs -ArgumentList '-NoProfile','-Command',
-  'netsh advfirewall firewall add rule name="AI Passport voice" dir=in action=allow protocol=UDP localport=33333'
+  'netsh advfirewall firewall add rule name="VoiceBridge voice" dir=in action=allow protocol=UDP localport=33333'
 ```
 
 ### A-6 开机自启 【AI 做】
@@ -165,8 +165,8 @@ Start-Process powershell -Verb RunAs -ArgumentList '-NoProfile','-Command',
 
 ```powershell
 $startup = [Environment]::GetFolderPath('Startup')
-$lnk = (New-Object -ComObject WScript.Shell).CreateShortcut("$startup\AI Passport.lnk")
-$lnk.TargetPath = "$dir\AI-Passport-Voice-v1.0.0.exe"
+$lnk = (New-Object -ComObject WScript.Shell).CreateShortcut("$startup\VoiceBridge.lnk")
+$lnk.TargetPath = "$dir\VoiceBridge-v1.0.0.exe"
 $lnk.WorkingDirectory = $dir
 $lnk.Save()
 ```

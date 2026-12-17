@@ -6,7 +6,7 @@ import sys, zipfile
 from pathlib import Path
 
 repo, exe, out = (Path(sys.argv[i]).resolve() for i in (1, 2, 3))
-top = exe.stem + "/"  # e.g. AI-Passport-Voice-v0.4.0/
+top = exe.stem + "/"  # e.g. VoiceBridge-v1.0.0/
 with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as dst:
     # 1) 主程序(与配置/图标同目录, tray_icon/配置按 exe 目录加载)
     dst.write(exe, top + exe.name)
@@ -55,9 +55,9 @@ with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as dst:
         print("⚠️ 未找到 _internal 目录, 请先构建 onedir 产物再打 zip")
     # 6) B 机触发助手(多机联动): 独立冻结 exe, 放 btrigger/ 子目录。
     #    B 机零 Python 依赖: 解压后双击 setup-bmachine.cmd 即自启 + 放行防火墙。
-    #    目录自动发现: 主 exe 在 windows/build/dist/AI-Passport-Voice-vX/,
-    #    btrigger 产物在同层 AI-Passport-btrigger-vY/(版本号可独立演进)。
-    cands = sorted(exe.parent.parent.glob("AI-Passport-btrigger-v*.exe"),
+    #    目录自动发现: 主 exe 在 windows/build/dist/VoiceBridge-vX/,
+    #    btrigger 产物在同层 VoiceBridge-btrigger-vY/(版本号可独立演进)。
+    cands = sorted(exe.parent.parent.glob("VoiceBridge-btrigger-v*.exe"),
                    key=lambda p: p.stat().st_mtime, reverse=True)
     btrigger_exe = cands[0] if cands else None
     if btrigger_exe:

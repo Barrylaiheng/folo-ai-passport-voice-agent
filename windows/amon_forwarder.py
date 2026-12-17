@@ -25,10 +25,10 @@ def forwarder_alive():
     """A 机转发器进程是否在跑(兼容打包 exe 与源码 python 两种形态)。"""
     try:
         out = subprocess.run(
-            ["tasklist", "/FI", "IMAGENAME eq AI-Passport-Voice-v0.4.0.exe"],
+            ["tasklist", "/FI", "IMAGENAME eq VoiceBridge-v1.0.0.exe"],
             capture_output=True, text=True,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout or ""
-        if "AI-Passport" in out:
+        if "VoiceBridge" in out or "AI-Passport-Voice" in out:
             return True
         out2 = subprocess.run(
             ["tasklist", "/FI", "IMAGENAME eq python.exe"],

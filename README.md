@@ -1,6 +1,6 @@
-# AI Passport 随身语音 · Agent 模式
+# 声桥 VoiceBridge · 随身语音入口
 
-**v1.0.0 — 首个正式版。** 一枚 FoloToy AI Passport，按住说话，语音直接变成电脑里 AI 应用的文字——不用打字，也不用凑到电脑麦克风前。
+**v1.0.0 — 首个正式版。** 声桥把一枚 FoloToy AI Passport 变成局域网通用语音入口：按住说话，语音直接变成电脑里 AI 应用的文字——不用打字，也不用凑到电脑麦克风前。
 
 支持 **8 款常用应用**：微信、QQ、飞书、WorkBuddy、Trae、豆包、千问、Kimi。A/B 两台电脑联动已在真机完整跑通。
 
@@ -49,12 +49,12 @@
 **最省事——把仓库地址给 AI 助手**（WorkBuddy / Claude Code / Codex / Cursor 均可）：
 
 ```text
-https://github.com/Barrylaiheng/folo-ai-passport-voice-agent
+https://github.com/Barrylaiheng/voicebridge
 ```
 
 它会读仓库根目录的 `AGENTS.md`，判断你是"用"还是"改"，然后带你一步步装完。详见 [交给 AI 部署](#ai-deploy)。
 
-**自己装**——下载 [Releases](https://github.com/Barrylaiheng/folo-ai-passport-voice-agent/releases) 的 `AI-Passport-Voice-v1.0.0.zip` → 解压 → 装 VB-CABLE → 双击 exe → 右下角出现托盘图标即成功。详见 [快速开始](#快速开始)。
+**自己装**——下载 [Releases](https://github.com/Barrylaiheng/voicebridge/releases) 的 `VoiceBridge-v1.0.0.zip` → 解压 → 装 VB-CABLE → 双击 exe → 右下角出现托盘图标即成功。详见 [快速开始](#快速开始)。
 
 ---
 
@@ -66,7 +66,7 @@ https://github.com/Barrylaiheng/folo-ai-passport-voice-agent
 给它一个仓库地址就够了：
 
 ```text
-https://github.com/Barrylaiheng/folo-ai-passport-voice-agent
+https://github.com/Barrylaiheng/voicebridge
 ```
 
 根目录的 `AGENTS.md` 是写给 AI 的部署手册，它会：判断走哪条路线 → 取最新发布包 → 校验声卡 → 启动程序 → 放行防火墙 → 配开机自启 → 引导设备固件 → 逐项验证后汇报。
@@ -77,8 +77,8 @@ https://github.com/Barrylaiheng/folo-ai-passport-voice-agent
 
 ```text
 1. 装 VB-CABLE（vb-audio.com/Cable，装完重启电脑一次）
-2. 解压 AI-Passport-Voice-v1.0.0.zip 到一个固定目录
-3. 双击目录里的 AI-Passport-Voice-v1.0.0.exe   ← 无窗口，右下角出现托盘图标即成功
+2. 解压 VoiceBridge-v1.0.0.zip 到一个固定目录
+3. 双击目录里的 VoiceBridge-v1.0.0.exe   ← 无窗口，右下角出现托盘图标即成功
 4. 防火墙询问 UDP 33333 时 → 选"允许访问"（专用网络）
 5. 设备：烧好「随身语音」固件 → 连同一 Wi-Fi → 打开「AI语音」
 6. 光标点进任一支持应用的聊天框 → 按住设备上键说话 → 松开出字 → 下键发送

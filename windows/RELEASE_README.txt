@@ -1,4 +1,4 @@
-AI Passport 随身语音 · Agent 模式  v1.0.0（首个正式版）
+声桥 VoiceBridge · 随身语音入口  v1.0.0（首个正式版）
 ==========================================================
 
 把 FoloToy AI Passport（巴掌大的语音小钥匙）变成电脑里 AI 应用的无线语音键：
@@ -7,7 +7,7 @@ v1.0.0 已真机验证 8 款应用：微信 / QQ / 飞书 / WorkBuddy / Trae / �
 转写由各应用自己完成，不过云端、不需要 API key。
 
 【推荐：把仓库地址给 AI 助手，让它装】
-https://github.com/Barrylaiheng/folo-ai-passport-voice-agent
+https://github.com/Barrylaiheng/voicebridge
 
 把它给 AI（WorkBuddy / Claude Code / Codex / Cursor 都行），让它 clone 这个仓库。
 仓库根目录的 AGENTS.md 是给 AI 的操作手册（多数工具会自动读），它会自己判断
@@ -15,7 +15,7 @@ https://github.com/Barrylaiheng/folo-ai-passport-voice-agent
 
 不想用 AI 也行，自己装就三件事：
 1. 装 VB-CABLE 虚拟声卡（官网 vb-audio.com/Cable，免费，装完必须重启一次电脑）；
-2. 双击本目录的 AI-Passport-Voice-v1.0.0.exe（无窗口，右下角出现托盘图标即成功）；
+2. 双击本目录的 VoiceBridge-v1.0.0.exe（无窗口，右下角出现托盘图标即成功）；
 3. 设备烧「随身语音」固件 → 设备打开「AI语音」→ 点进任一支持应用的聊天框
    → 按住上键说话 → 松开出字 → 下键发送。
 
@@ -37,7 +37,7 @@ https://github.com/Barrylaiheng/folo-ai-passport-voice-agent
 名单外软件（浏览器、记事本等未适配软件）说话时静默跳过。
 
 【本目录里有什么】
-- AI-Passport-Voice-v1.0.0.exe   主程序（双击即可运行，无窗口，右下角托盘常驻）
+- VoiceBridge-v1.0.0.exe   主程序（双击即可运行，无窗口，右下角托盘常驻）
 - 给AI的装机清单.md              给你的 AI 助手看这个（也可看仓库 AGENTS.md）
 - voice-config.json              配置（要接新应用或改键才需要动）
 - passport-voice.ico             托盘图标

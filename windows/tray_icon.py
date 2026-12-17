@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""AI Passport 语音 · 系统托盘图标（纯 ctypes，零第三方依赖）。
+"""声桥 VoiceBridge · 系统托盘图标（纯 ctypes，零第三方依赖）。
 
 目的: 转发器是无界面的后台服务, 用户"双击桌面图标 → 托盘出现小图标"即可
 确认它在运行; 右键/左键点托盘可看实时状态/打开日志/干净退出 —— 不用再去找
@@ -164,7 +164,7 @@ class _TrayState:
         self.ico_path = ico_path
         self.log_path = log_path
         self.on_quit = on_quit
-        self.tooltip = (tooltip or "AI Passport 语音")[:127]
+        self.tooltip = (tooltip or "声桥 VoiceBridge")[:127]
         self.status_fn = status_fn      # -> list[str], 菜单逐行显示的实时状态(旧)
         self.menu_fn = menu_fn          # -> dict{status,actions,groups}, 唯一菜单
         self.balloon = balloon          # (title, text) 启动气泡, 只弹一次
@@ -418,13 +418,13 @@ def _tray_thread(state):
     wc = WNDCLASSW()
     wc.lpfnWndProc = proc
     wc.hInstance = hinst
-    wc.lpszClassName = "DaDaPassportVoiceTray"
+    wc.lpszClassName = "VoiceBridgeTray"
     if not user32.RegisterClassW(ctypes.byref(wc)):
         return
 
     # 隐藏的普通顶层窗口(不用 HWND_MESSAGE: 托盘回调需要它)
     state.hwnd = user32.CreateWindowExW(
-        0, wc.lpszClassName, "AI Passport 语音", 0,
+        0, wc.lpszClassName, "声桥 VoiceBridge", 0,
         0, 0, 0, 0, None, None, hinst, None)
     if not state.hwnd:
         return
@@ -457,7 +457,7 @@ def _tray_thread(state):
 
 
 def start_tray(ico_path, log_path=None, on_quit=None,
-               tooltip="AI Passport 语音 · 运行中", status_fn=None,
+               tooltip="声桥 VoiceBridge · 运行中", status_fn=None,
                menu_fn=None, balloon=None, callbacks=None):
     """启动托盘线程(非阻塞)。成功返回 True, 失败返回 False(转发器照常跑)。
 

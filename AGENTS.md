@@ -1,14 +1,14 @@
 # AGENTS.md — AI 部署与开发手册
 
 > 本文件写给 AI 编码助手（Codex / Claude Code / Cursor / WorkBuddy 等）。人类用户请看 [README.md](README.md) 与 [docs/QUICKSTART.zh-CN.md](docs/QUICKSTART.zh-CN.md)。
-> 当前正式版本 **v1.0.0**。你的任务通常是：帮助用户在本机部署并验收「AI Passport 随身语音 Agent 模式」。严格按步骤执行，每步验证后再进入下一步，未验证的环节如实告知用户。
+> 当前正式版本 **v1.0.0**。你的任务通常是：帮助用户在本机部署并验收「声桥 VoiceBridge 随身语音入口」。严格按步骤执行，每步验证后再进入下一步，未验证的环节如实告知用户。
 
 ## 入口路由（先读这段，再动手）
 
 用户给你的通常是**这个仓库地址**：
 
 ```text
-https://github.com/Barrylaiheng/folo-ai-passport-voice-agent
+https://github.com/Barrylaiheng/voicebridge
 ```
 
 拿到地址后**先判断用户属于哪种情况**，再进对应路线 —— 不要一上来就 `pip install`：
@@ -52,7 +52,7 @@ powershell -ExecutionPolicy Bypass -File tools\fetch_release.ps1 -Target all    
 - 匿名调用 GitHub API 限 60 次/小时/IP，被限流时设 `GITHUB_TOKEN` 环境变量再跑；
 - 跑完会打印「程序路径」和「装机清单路径」——**下一步就是读那份清单**。
 
-脚本跑不了时兜底：手动打开 Releases 页 <https://github.com/Barrylaiheng/folo-ai-passport-voice-agent/releases> 下载。
+脚本跑不了时兜底：手动打开 Releases 页 <https://github.com/Barrylaiheng/voicebridge/releases> 下载。
 
 ### 三条铁律（zip 路线与源码路线通用）
 

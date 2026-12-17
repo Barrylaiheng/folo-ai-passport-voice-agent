@@ -4,7 +4,7 @@
 
 本教程以 **Windows 10/11 x64 + Agent 模式（8 款应用）** 为主线。用 exe 不需要 Python、不需要 ASR 账号、不需要装输入法。
 
-> 想让本地 AI 帮你装？把仓库地址 `https://github.com/Barrylaiheng/folo-ai-passport-voice-agent` 给它，它会读 `AGENTS.md` 自己带你做完（只有装驱动、重启、烧固件三步要你亲手来）。逐项清单见 [AI-INSTALL.zh-CN.md](AI-INSTALL.zh-CN.md)。
+> 想让本地 AI 帮你装？把仓库地址 `https://github.com/Barrylaiheng/voicebridge` 给它，它会读 `AGENTS.md` 自己带你做完（只有装驱动、重启、烧固件三步要你亲手来）。逐项清单见 [AI-INSTALL.zh-CN.md](AI-INSTALL.zh-CN.md)。
 >
 > 本文末尾[附录](#附录输入法模式上游原版)讲上游的输入法模式（微信输入法等），只在你想用那条路时才看。
 
@@ -14,7 +14,7 @@
 AI Passport 麦克风
       │ 同一局域网 Wi-Fi（UDP）
       ▼
-电脑程序（AI-Passport-Voice-v1.0.0.exe）
+电脑程序（VoiceBridge-v1.0.0.exe）
       ├─ 模拟对应应用的语音快捷键 ──► 应用开始 / 结束录音
       └─ 设备声音 → CABLE Input → CABLE Output → 应用语音功能 → 输入框里的文字
 ```
@@ -40,14 +40,14 @@ AI Passport 麦克风
 | --- | --- |
 | AI Passport | FoloToy 同款 ESP32-C3 / 8 MB 硬件，装好含「随身语音」的固件 |
 | 电脑 | Windows 10/11 x64（"设置 → 系统 → 关于 → 系统类型"核对） |
-| 电脑程序 | [本仓库 Releases](https://github.com/Barrylaiheng/folo-ai-passport-voice-agent/releases) → `AI-Passport-Voice-v1.0.0.zip`（**不要**下 Source code zip） |
+| 电脑程序 | [本仓库 Releases](https://github.com/Barrylaiheng/voicebridge/releases) → `VoiceBridge-v1.0.0.zip`（**不要**下 Source code zip） |
 | 虚拟声卡 | [VB-CABLE 官方下载页](https://vb-audio.com/Cable/) → Windows 驱动 ZIP |
 | 网络 | 设备连 2.4 GHz Wi-Fi，电脑与设备在同一局域网互通 |
 
-下载 zip → 解压到一个以后不随意移动的目录 → 打开目录，应看到 `AI-Passport-Voice-v1.0.0.exe`、`_internal\`、`voice-config.json`。
+下载 zip → 解压到一个以后不随意移动的目录 → 打开目录，应看到 `VoiceBridge-v1.0.0.exe`、`_internal\`、`voice-config.json`。
 
 - 解压目录里的 `btrigger/` 子目录是给**第二台电脑**用的，单机用户忽略。
-- 若只有 `.py` 没有 exe，说明下成了源码 zip，回到 Releases 下 `AI-Passport-Voice-v1.0.0.zip`。
+- 若只有 `.py` 没有 exe，说明下成了源码 zip，回到 Releases 下 `VoiceBridge-v1.0.0.zip`。
 - macOS、Linux、ARM Windows 不在验收范围。
 
 <a id="network"></a>
@@ -109,7 +109,7 @@ Windows 11：`设置 → 隐私和安全性 → 麦克风`；Windows 10：`设�
 <a id="start"></a>
 ## 4. 安装并启动电脑程序
 
-1. 双击解压目录里的 **`AI-Passport-Voice-v1.0.0.exe`**——没有窗口，右下角出现托盘小图标就是起来了。
+1. 双击解压目录里的 **`VoiceBridge-v1.0.0.exe`**——没有窗口，右下角出现托盘小图标就是起来了。
 2. 首次 Windows 防火墙询问 UDP 33333 → 点**允许访问**（专用网络）；不必关防火墙。
 3. 设备联网后打开「AI语音」App，等屏幕出现"按住上键说话"之类的就绪提示。
 

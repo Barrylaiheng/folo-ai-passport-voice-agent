@@ -7,7 +7,7 @@ import sys
 
 
 def main():
-    print('AI Passport Voice diagnostics (Windows / UDP 33333)')
+    print('VoiceBridge diagnostics (Windows / UDP 33333)')
     print('Python:', sys.version.split()[0])
     problems = 0
     if sys.platform != 'win32':

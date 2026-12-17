@@ -1,5 +1,13 @@
 # 更新日志
 
+## 产品改名：声桥 VoiceBridge（v1.0.0 同版本交付修正）· 2026-12-17
+
+**功能一行未动，仅统一命名。** 产品名称由「AI Passport 随身语音 · Agent 模式」改为「声桥 VoiceBridge」，GitHub 仓库由 `folo-ai-passport-voice-agent` 改为 `voicebridge`，发布包改为 `VoiceBridge-v1.0.0.zip` / `VoiceBridge-btrigger-v1.0.0.zip`，exe 与托盘同步改为声桥名（旧 URL 由 GitHub 自动重定向，不会失效）。
+
+- 定位按真实场景收敛：一枚硬件作为**局域网通用语音入口**，让网内所有电脑、所有通信/AI 软件都能语音录入——与把小米遥控器改成通用录音口是同一思路。
+- 「一脉相承」的部分保留不改：硬件是 FoloToy AI Passport、固件源自 passport-os 开源项目、MIT 二创致谢，均在 README / THIRD_PARTY_NOTICES 中如实保留。
+- 进程名识别新旧兼容（升级期旧进程可正常清理），键位/手法/配置零变更；重新打包后 257 项测试与两包解包校验通过（1 项依赖前台窗口的环境性测试在改名前同样失败，非回归）。
+
 ## v1.0.0（首个正式版）· 2026-12-14
 
 **从这一版起，项目以 v1.0.0 为正式基准对外发布。** 此前 v0.2~v0.4 各版本为内部演示 / 联调阶段，完整历史存档见 [docs/CHANGELOG-历史.md](docs/CHANGELOG-历史.md)。
